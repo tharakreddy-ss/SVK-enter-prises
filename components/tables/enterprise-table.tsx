@@ -81,9 +81,9 @@ export function EnterpriseTable<T>({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-soft)]">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-        <div className="relative min-w-[220px] flex-1">
+    <div className="card-3d card-3d-static overflow-hidden">
+      <div className="flex flex-col gap-3 border-b border-border/80 bg-gradient-to-r from-card via-muted/30 to-card p-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full min-w-0 flex-1 sm:min-w-[220px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query}
@@ -92,11 +92,15 @@ export function EnterpriseTable<T>({
               setPage(1);
             }}
             placeholder={searchPlaceholder}
-            className="h-10 w-full rounded-xl border border-border bg-background pl-10 pr-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+            className="h-10 w-full rounded-xl border border-border bg-background/90 pl-10 pr-3 text-sm shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
         </div>
-        {filters}
-        {toolbar}
+        {(filters || toolbar) && (
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+            {filters}
+            {toolbar}
+          </div>
+        )}
       </div>
 
       <div className="overflow-x-auto">

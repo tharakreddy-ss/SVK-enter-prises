@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 import {
   Bar,
   BarChart,
@@ -23,6 +24,7 @@ import { ModuleHeader } from "@/components/layout/module-header";
 import { SummaryCard } from "@/components/cards/summary-card";
 import { EnterpriseTable } from "@/components/tables/enterprise-table";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Button } from "@/components/ui/button";
 import { PrintActions } from "@/components/print/print-actions";
 import { formatCompact, formatINR } from "@/lib/mock-db/utils";
 import type { Customer, LedgerEntry } from "@/types/dashboard";
@@ -41,72 +43,121 @@ type LedgerModuleData = {
 
 type Props = {
   data: LedgerModuleData;
+  /** Prefix for portal links, e.g. `/super-admin` */
+  basePath?: string;
 };
 
 function customerName(customers: Customer[], id: string) {
   return customers.find((c) => c.id === id)?.name ?? id;
 }
 
-export function LedgerModule({ data }: Props) {
-  const recentEntries = useMemo(
+function fmtDateTime(iso: string) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+}
+
+export function LedgerModule({ data, basePath = "" }: Props) {
+  const home = basePath ? `${basePath}/dashboard` : "/dashboard";
+  const customersBase = basePath ? `${basePath}/customers` : "/customers";
+
+  const transactions = useMemo(
     () =>
-      [...data.ledger]
-        .sort(
-          (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-        )
-        .slice(0, 8),
+      [...data.ledger].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+      ),
     [data.ledger],
   );
 
+  const recentEntries = useMemo(
+    () => transactions.slice(0, 12),
+    [transactions],
+  );
+
+  const printRows = useMemo(
+    () =>
+      transactions.map((l) => ({
+        datetime: fmtDateTime(l.date),
+        customer: customerName(data.customers, l.customerId),
+        type: l.type,
+        mode: l.paymentType ?? l.type,
+        description: l.description,
+        debit: l.debit ? formatINR(l.debit) : "—",
+        credit: l.credit ? formatINR(l.credit) : "—",
+        balance: formatINR(l.balance),
+        reference: l.referenceNumber ?? "—",
+        createdBy: l.createdBy,
+      })),
+    [transactions, data.customers],
+  );
+
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="module-page">
       <ModuleHeader
         title="Ledger"
-        description="Customer outstanding balances, payment collections, and debit/credit entries."
+        description="Complete individual transaction history with date and time for every debit and credit."
         breadcrumbs={[
-          { label: "Home", href: "/dashboard" },
+          { label: "Home", href: home },
           { label: "Ledger" },
         ]}
         actions={
-          <PrintActions
-            document={{
-              title: "Ledger",
-              subtitle: "Customer ledger & receivables",
-              summary: [
-                {
-                  label: "Receivable",
-                  value: formatINR(data.cards.receivable),
-                },
-                {
-                  label: "Today's Collection",
-                  value: formatINR(data.cards.todaysCollection),
-                },
-                { label: "Pending", value: formatINR(data.cards.pending) },
-                { label: "Overdue", value: formatINR(data.cards.overdue) },
-              ],
-              sections: [
-                {
-                  title: "Ledger Entries",
-                  columns: [
-                    { key: "date", header: "Date" },
-                    { key: "customer", header: "Customer" },
-                    { key: "description", header: "Description" },
-                    { key: "debit", header: "Debit", align: "right" },
-                    { key: "credit", header: "Credit", align: "right" },
-                    { key: "balance", header: "Balance", align: "right" },
-                  ],
-                  rows: data.ledger.slice(0, 100).map((l) => ({
-                    date: new Date(l.date).toLocaleDateString("en-IN"),
-                    customer: customerName(data.customers, l.customerId),
-                    description: l.description,
-                    debit: l.debit ? formatINR(l.debit) : "—",
-                    credit: l.credit ? formatINR(l.credit) : "—",
-                    balance: formatINR(l.balance),
-                  })),
-                },
-              ],
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {data.cards.pending > 0 ? (
+              <Link href={customersBase}>
+                <Button size="sm" variant="secondary">
+                  <Wallet className="h-3.5 w-3.5" />
+                  Collect Payment
+                </Button>
+              </Link>
+            ) : null}
+            <PrintActions
+              document={{
+                title: "Ledger Transaction History",
+                subtitle: "All customer ledger entries",
+                summary: [
+                  {
+                    label: "Receivable",
+                    value: formatINR(data.cards.receivable),
+                  },
+                  {
+                    label: "Today's Collection",
+                    value: formatINR(data.cards.todaysCollection),
+                  },
+                  { label: "Pending", value: formatINR(data.cards.pending) },
+                  { label: "Overdue", value: formatINR(data.cards.overdue) },
+                  {
+                    label: "Transactions",
+                    value: String(transactions.length),
+                  },
+                ],
+                sections: [
+                  {
+                    title: "Transaction History",
+                    columns: [
+                      { key: "datetime", header: "Date & Time" },
+                      { key: "customer", header: "Customer" },
+                      { key: "type", header: "Type" },
+                      { key: "mode", header: "Mode" },
+                      { key: "description", header: "Description" },
+                      { key: "debit", header: "Debit", align: "right" },
+                      { key: "credit", header: "Credit", align: "right" },
+                      { key: "balance", header: "Balance", align: "right" },
+                      { key: "reference", header: "Reference" },
+                      { key: "createdBy", header: "Recorded By" },
+                    ],
+                    rows: printRows,
+                  },
+                ],
+              }}
+            />
+          </div>
         }
       />
 
@@ -142,6 +193,142 @@ export function LedgerModule({ data }: Props) {
           icon={AlertCircle}
           tone="danger"
           index={3}
+        />
+      </section>
+
+      <section className="mb-6">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              Transaction History
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {transactions.length} individual ledger entr
+              {transactions.length === 1 ? "y" : "ies"} with date and time
+            </p>
+          </div>
+        </div>
+        <EnterpriseTable
+          rows={transactions}
+          rowKey={(e) => e.id}
+          searchPlaceholder="Search by customer, description, type, reference…"
+          searchFn={(e, q) =>
+            [
+              e.description,
+              e.type,
+              e.paymentType ?? "",
+              e.referenceNumber ?? "",
+              e.createdBy,
+              customerName(data.customers, e.customerId),
+            ]
+              .join(" ")
+              .toLowerCase()
+              .includes(q)
+          }
+          pageSizeOptions={[10, 15, 25, 50]}
+          columns={[
+            {
+              key: "date",
+              header: "Date & Time",
+              sortable: true,
+              sortValue: (e) => e.date,
+              className: "whitespace-nowrap",
+              render: (e) => (
+                <div className="leading-tight">
+                  <div className="font-medium">{fmtDateTime(e.date)}</div>
+                </div>
+              ),
+            },
+            {
+              key: "customer",
+              header: "Customer",
+              sortable: true,
+              sortValue: (e) => customerName(data.customers, e.customerId),
+              render: (e) => (
+                <Link
+                  href={`${customersBase}/${e.customerId}`}
+                  className="font-medium text-primary hover:underline"
+                  onClick={(ev) => ev.stopPropagation()}
+                >
+                  {customerName(data.customers, e.customerId)}
+                </Link>
+              ),
+            },
+            {
+              key: "type",
+              header: "Type",
+              render: (e) => <StatusBadge value={e.type} />,
+            },
+            {
+              key: "mode",
+              header: "Mode",
+              render: (e) => (
+                <span className="text-xs text-muted-foreground">
+                  {e.paymentType ?? e.type}
+                </span>
+              ),
+            },
+            {
+              key: "description",
+              header: "Description",
+              render: (e) => (
+                <span className="line-clamp-2 max-w-[260px] text-sm">
+                  {e.description}
+                </span>
+              ),
+            },
+            {
+              key: "debit",
+              header: "Debit",
+              sortable: true,
+              sortValue: (e) => e.debit,
+              render: (e) =>
+                e.debit > 0 ? (
+                  <span className="font-medium text-red-700 dark:text-red-400">
+                    {formatINR(e.debit)}
+                  </span>
+                ) : (
+                  "—"
+                ),
+            },
+            {
+              key: "credit",
+              header: "Credit",
+              sortable: true,
+              sortValue: (e) => e.credit,
+              render: (e) =>
+                e.credit > 0 ? (
+                  <span className="font-medium text-green-700 dark:text-green-400">
+                    {formatINR(e.credit)}
+                  </span>
+                ) : (
+                  "—"
+                ),
+            },
+            {
+              key: "balance",
+              header: "Balance",
+              sortable: true,
+              sortValue: (e) => e.balance,
+              render: (e) => (
+                <span className="font-semibold">{formatINR(e.balance)}</span>
+              ),
+            },
+            {
+              key: "reference",
+              header: "Reference",
+              render: (e) => (
+                <span className="font-mono text-xs">
+                  {e.referenceNumber ?? "—"}
+                </span>
+              ),
+            },
+            {
+              key: "createdBy",
+              header: "Recorded By",
+              render: (e) => e.createdBy,
+            },
+          ]}
         />
       </section>
 
@@ -223,11 +410,7 @@ export function LedgerModule({ data }: Props) {
               sortable: true,
               sortValue: (c) => c.lastPaymentDate,
               render: (c) =>
-                new Date(c.lastPaymentDate).toLocaleDateString("en-IN", {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                }),
+                c.lastPaymentDate ? fmtDateTime(c.lastPaymentDate) : "—",
             },
             {
               key: "status",
@@ -244,7 +427,7 @@ export function LedgerModule({ data }: Props) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.1 }}
           whileHover={{ y: -6, transition: { duration: 0.25 } }}
-          className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] transition-[box-shadow,border-color] duration-250 hover:border-primary/30 hover:shadow-[var(--shadow-lift)] xl:col-span-2"
+          className="card-3d card-3d-static p-4 transition-[box-shadow,border-color] duration-250 hover:border-primary/30 hover:shadow-[var(--shadow-lift)] xl:col-span-2"
         >
           <h3 className="mb-4 text-sm font-semibold tracking-tight">
             Payment Collections by Customer
@@ -260,7 +443,12 @@ export function LedgerModule({ data }: Props) {
                 />
                 <Tooltip formatter={(v) => formatINR(Number(v))} />
                 <Legend />
-                <Bar dataKey="paid" stackId="a" fill="#16A34A" radius={[0, 0, 0, 0]} />
+                <Bar
+                  dataKey="paid"
+                  stackId="a"
+                  fill="#16A34A"
+                  radius={[0, 0, 0, 0]}
+                />
                 <Bar
                   dataKey="pending"
                   stackId="a"
@@ -277,130 +465,47 @@ export function LedgerModule({ data }: Props) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.14 }}
           whileHover={{ y: -6, transition: { duration: 0.25 } }}
-          className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] transition-[box-shadow,border-color] duration-250 hover:border-primary/30 hover:shadow-[var(--shadow-lift)]"
+          className="card-3d card-3d-static p-4 transition-[box-shadow,border-color] duration-250 hover:border-primary/30 hover:shadow-[var(--shadow-lift)]"
         >
           <h3 className="mb-4 text-sm font-semibold tracking-tight">
-            Recent Ledger Activity
+            Recent Transactions
           </h3>
-          <ol className="relative max-h-72 space-y-4 overflow-y-auto border-l border-border pl-5">
-            {recentEntries.map((entry) => (
-              <li key={entry.id} className="relative">
-                <span className="absolute -left-[27px] flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-primary shadow-sm">
-                  <BookOpen className="h-3.5 w-3.5" />
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge value={entry.type} />
-                  <span className="text-sm font-medium">{entry.description}</span>
-                </div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {customerName(data.customers, entry.customerId)} ·{" "}
-                  {entry.debit > 0
-                    ? `Dr ${formatINR(entry.debit)}`
-                    : `Cr ${formatINR(entry.credit)}`}{" "}
-                  · Bal {formatINR(entry.balance)} ·{" "}
-                  {new Date(entry.date).toLocaleString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </div>
-              </li>
-            ))}
-          </ol>
+          {recentEntries.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No ledger transactions yet. Place orders or record payments to
+              build history.
+            </p>
+          ) : (
+            <ol className="relative max-h-72 space-y-4 overflow-y-auto border-l border-border pl-5">
+              {recentEntries.map((entry) => (
+                <li key={entry.id} className="relative">
+                  <span className="absolute -left-[27px] flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-primary shadow-sm">
+                    <BookOpen className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge value={entry.type} />
+                    <span className="text-sm font-medium">
+                      {entry.description}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    {customerName(data.customers, entry.customerId)} ·{" "}
+                    {entry.debit > 0
+                      ? `Dr ${formatINR(entry.debit)}`
+                      : `Cr ${formatINR(entry.credit)}`}{" "}
+                    · Bal {formatINR(entry.balance)}
+                  </div>
+                  <div className="mt-0.5 text-[11px] font-medium text-foreground/70">
+                    {fmtDateTime(entry.date)}
+                    {entry.referenceNumber
+                      ? ` · ${entry.referenceNumber}`
+                      : ""}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
         </motion.div>
-      </section>
-
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Ledger Entries
-        </h2>
-        <EnterpriseTable
-          rows={data.ledger}
-          rowKey={(e) => e.id}
-          searchPlaceholder="Search entries…"
-          searchFn={(e, q) =>
-            e.description.toLowerCase().includes(q) ||
-            e.type.toLowerCase().includes(q) ||
-            customerName(data.customers, e.customerId)
-              .toLowerCase()
-              .includes(q)
-          }
-          pageSizeOptions={[10, 15, 25]}
-          columns={[
-            {
-              key: "date",
-              header: "Date",
-              sortable: true,
-              sortValue: (e) => e.date,
-              render: (e) =>
-                new Date(e.date).toLocaleDateString("en-IN", {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                }),
-            },
-            {
-              key: "customer",
-              header: "Customer",
-              sortable: true,
-              sortValue: (e) => customerName(data.customers, e.customerId),
-              render: (e) => customerName(data.customers, e.customerId),
-            },
-            {
-              key: "type",
-              header: "Type",
-              render: (e) => <StatusBadge value={e.type} />,
-            },
-            {
-              key: "description",
-              header: "Description",
-              render: (e) => e.description,
-            },
-            {
-              key: "debit",
-              header: "Debit",
-              sortable: true,
-              sortValue: (e) => e.debit,
-              render: (e) =>
-                e.debit > 0 ? (
-                  <span className="font-medium text-red-700 dark:text-red-400">
-                    {formatINR(e.debit)}
-                  </span>
-                ) : (
-                  "—"
-                ),
-            },
-            {
-              key: "credit",
-              header: "Credit",
-              sortable: true,
-              sortValue: (e) => e.credit,
-              render: (e) =>
-                e.credit > 0 ? (
-                  <span className="font-medium text-green-700 dark:text-green-400">
-                    {formatINR(e.credit)}
-                  </span>
-                ) : (
-                  "—"
-                ),
-            },
-            {
-              key: "balance",
-              header: "Balance",
-              sortable: true,
-              sortValue: (e) => e.balance,
-              render: (e) => (
-                <span className="font-semibold">{formatINR(e.balance)}</span>
-              ),
-            },
-            {
-              key: "createdBy",
-              header: "Created By",
-              render: (e) => e.createdBy,
-            },
-          ]}
-        />
       </section>
     </div>
   );

@@ -14,11 +14,16 @@ type Props = {
 };
 
 const tones = {
-  primary: "bg-teal-50 text-primary dark:bg-teal-950/40",
-  success: "bg-green-50 text-success dark:bg-green-950/40",
-  warning: "bg-amber-50 text-amber-700 dark:bg-amber-950/40",
-  danger: "bg-red-50 text-danger dark:bg-red-950/40",
-  neutral: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+  primary:
+    "bg-gradient-to-br from-teal-50 to-teal-100/80 text-primary shadow-inner dark:from-teal-950/50 dark:to-teal-900/30",
+  success:
+    "bg-gradient-to-br from-green-50 to-emerald-100/80 text-success shadow-inner dark:from-green-950/50 dark:to-green-900/30",
+  warning:
+    "bg-gradient-to-br from-amber-50 to-orange-100/70 text-amber-700 shadow-inner dark:from-amber-950/50 dark:to-amber-900/30",
+  danger:
+    "bg-gradient-to-br from-red-50 to-rose-100/80 text-danger shadow-inner dark:from-red-950/50 dark:to-red-900/30",
+  neutral:
+    "bg-gradient-to-br from-slate-100 to-slate-200/70 text-slate-600 shadow-inner dark:from-slate-800 dark:to-slate-700 dark:text-slate-300",
 };
 
 export function SummaryCard({
@@ -31,21 +36,28 @@ export function SummaryCard({
 }: Props) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, delay: index * 0.04 }}
-      whileHover={{ y: -6, transition: { duration: 0.25 } }}
-      className="group cursor-pointer rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] transition-[box-shadow,border-color] duration-250 hover:border-primary/35 hover:shadow-[var(--shadow-lift)]"
+      transition={{ duration: 0.28, delay: index * 0.045 }}
+      className="card-3d card-3d-interactive group p-4 md:p-5"
     >
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-xs font-medium text-muted-foreground">{label}</div>
-          <div className="mt-1 text-2xl font-semibold tracking-tight">{value}</div>
-          {hint ? <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div> : null}
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+            {label}
+          </div>
+          <div className="mt-1.5 truncate text-2xl font-bold tracking-tight text-foreground md:text-[1.65rem]">
+            {value}
+          </div>
+          {hint ? (
+            <div className="mt-1.5 line-clamp-2 text-[11px] font-medium text-muted-foreground">
+              {hint}
+            </div>
+          ) : null}
         </div>
         <div
           className={cn(
-            "flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-250 group-hover:scale-110",
+            "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-transform duration-250 group-hover:scale-110 group-hover:rotate-3",
             tones[tone],
           )}
         >

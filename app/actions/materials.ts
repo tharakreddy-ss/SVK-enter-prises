@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { canManageMaterials } from "@/lib/permissions";
+import { canManageMaterials, isSuperAdmin, type Role } from "@/lib/permissions";
 import {
   materialService,
   ServiceError,
@@ -22,6 +22,10 @@ async function requireMaterialAccess() {
   return session;
 }
 
+function materialsHome(role: Role) {
+  return isSuperAdmin(role) ? "/super-admin/materials" : "/materials";
+}
+
 function parseForm(formData: FormData) {
   return materialSchema.parse({
     sku: formData.get("sku"),
@@ -38,7 +42,7 @@ export async function createMaterialAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireMaterialAccess();
+  const session = await requireMaterialAccess();
   try {
     const data = parseForm(formData);
     await materialService.create(data);
@@ -47,8 +51,10 @@ export async function createMaterialAction(
     if (error instanceof Error) return { error: error.message };
     return { error: "Could not create material" };
   }
+  const home = materialsHome(session.user.role);
   revalidatePath("/materials");
-  redirect("/materials");
+  revalidatePath("/super-admin/materials");
+  redirect(home);
 }
 
 export async function updateMaterialAction(
@@ -56,7 +62,7 @@ export async function updateMaterialAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireMaterialAccess();
+  const session = await requireMaterialAccess();
   try {
     const data = parseForm(formData);
     await materialService.update(id, data);
@@ -65,6 +71,8 @@ export async function updateMaterialAction(
     if (error instanceof Error) return { error: error.message };
     return { error: "Could not update material" };
   }
+  const home = materialsHome(session.user.role);
   revalidatePath("/materials");
-  redirect("/materials");
+  revalidatePath("/super-admin/materials");
+  redirect(home);
 }

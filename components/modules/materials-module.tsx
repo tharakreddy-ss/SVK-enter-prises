@@ -43,9 +43,13 @@ type CategoryBlock = ModuleData["categories"][number];
 
 type Props = {
   data: ModuleData;
+  /** Prefix for portal links, e.g. `/super-admin` */
+  basePath?: string;
 };
 
-export function MaterialsModule({ data }: Props) {
+export function MaterialsModule({ data, basePath = "" }: Props) {
+  const home = basePath ? `${basePath}/dashboard` : "/dashboard";
+  const materialsNew = basePath ? `${basePath}/materials/new` : "/materials/new";
   const [moduleData, setModuleData] = useState(data);
   const [openCategory, setOpenCategory] = useState<string>(
     data.categories[0]?.category ?? "Cement",
@@ -136,12 +140,12 @@ export function MaterialsModule({ data }: Props) {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="module-page">
       <ModuleHeader
         title="Materials Inventory"
         description="Category-wise stock, sold quantities, and margin tracking for cement, iron, and fertilizers."
         breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
+          { label: "Dashboard", href: home },
           { label: "Materials" },
         ]}
         actions={
@@ -185,7 +189,7 @@ export function MaterialsModule({ data }: Props) {
                 ],
               }}
             />
-            <Link href="/materials/new">
+            <Link href={materialsNew}>
               <Button>
                 <Plus className="h-4 w-4" />
                 Add Material
@@ -438,6 +442,7 @@ function CategoryPanel({
               <tr>
                 <th className="px-4 py-3">Image</th>
                 <th className="px-4 py-3">Material Name</th>
+                <th className="px-4 py-3">Sub Category</th>
                 <th className="px-4 py-3">Brand</th>
                 <th className="px-4 py-3">Purchase</th>
                 <th className="px-4 py-3">Selling</th>
@@ -452,7 +457,7 @@ function CategoryPanel({
             <tbody>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={12} className="px-4 py-12 text-center text-muted-foreground">
                     No materials match the current filters.
                   </td>
                 </tr>
@@ -476,6 +481,7 @@ function CategoryPanel({
                       <div className="font-medium">{row.name}</div>
                       <div className="text-xs text-muted-foreground">{row.unit}</div>
                     </td>
+                    <td className="px-4 py-3">{row.subCategory ?? "—"}</td>
                     <td className="px-4 py-3">{row.brand}</td>
                     <td className="px-4 py-3">{formatINR(row.purchasePrice)}</td>
                     <td className="px-4 py-3">{formatINR(row.sellingPrice)}</td>

@@ -20,7 +20,9 @@ export default function LoginPage() {
         </div>
         <LoginForm />
         <p className="mt-6 text-center text-xs text-slate-500">
-          Seeded login: admin@svk.local / admin123
+          Super admin: superadmin@svk.local / superadmin123
+          <br />
+          Admin: admin@svk.local / admin123
         </p>
       </div>
     </div>

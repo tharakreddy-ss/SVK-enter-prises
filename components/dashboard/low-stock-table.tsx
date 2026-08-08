@@ -14,7 +14,7 @@ export function LowStockTable({ rows }: Props) {
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ y: -6, transition: { duration: 0.25 } }}
-      className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] transition-[box-shadow,border-color] duration-250 hover:border-danger/30 hover:shadow-[var(--shadow-lift)]"
+      className="card-3d card-3d-static p-4 transition-[box-shadow,border-color] duration-250 hover:border-danger/30 hover:shadow-[var(--shadow-lift)]"
     >
       <h3 className="mb-3 text-sm font-semibold">Low Stock Alerts</h3>
       <div className="space-y-3">

@@ -71,9 +71,10 @@ const TONE: Record<
 type Props = {
   data: KpiCardData;
   index?: number;
+  onClick?: () => void;
 };
 
-export function KpiCard({ data, index = 0 }: Props) {
+export function KpiCard({ data, index = 0, onClick }: Props) {
   const Icon = ICONS[data.icon as keyof typeof ICONS] ?? Package;
   const tone = TONE[data.tone];
   const up = data.changePercent >= 0;
@@ -83,19 +84,28 @@ export function KpiCard({ data, index = 0 }: Props) {
 
   return (
     <motion.div
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: index * 0.03 }}
-      whileHover={{
-        y: -6,
-        transition: { duration: 0.25 },
-      }}
-      className="group cursor-pointer rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] transition-[box-shadow,border-color] duration-250 hover:border-primary/40 hover:shadow-[var(--shadow-lift)]"
+      className="card-3d card-3d-interactive group p-4 md:p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
     >
       <div className="flex items-start justify-between gap-3">
         <div
           className={cn(
-            "flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-250 group-hover:scale-110",
+            "flex h-11 w-11 items-center justify-center rounded-2xl shadow-inner transition-transform duration-250 group-hover:scale-110 group-hover:rotate-3",
             tone.iconBg,
           )}
         >
@@ -103,7 +113,7 @@ export function KpiCard({ data, index = 0 }: Props) {
         </div>
         <div
           className={cn(
-            "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold",
+            "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold shadow-sm",
             up
               ? "bg-green-50 text-success dark:bg-green-950/40"
               : "bg-red-50 text-danger dark:bg-red-950/40",
@@ -125,7 +135,7 @@ export function KpiCard({ data, index = 0 }: Props) {
           initial={{ opacity: 0.4, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
-          className="mt-1 text-2xl font-semibold tracking-tight text-foreground"
+          className="mt-1 text-2xl font-bold tracking-tight text-foreground md:text-[1.65rem]"
         >
           {display}
         </motion.div>

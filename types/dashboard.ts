@@ -6,13 +6,31 @@ export type MaterialCategory =
   | "Bricks"
   | "Pipes"
   | "Paint"
-  | "Hardware";
+  | "Hardware"
+  | (string & {});
 
 export type UserRole =
   | "SUPER_ADMIN"
   | "ADMIN"
   | "MANAGER"
   | "SALES_EXECUTIVE";
+
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  description: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface CatalogSubCategory {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string;
+  isActive: boolean;
+  createdAt: string;
+}
 
 export interface Customer {
   id: string;
@@ -37,6 +55,9 @@ export interface Material {
   name: string;
   brand: string;
   category: MaterialCategory;
+  categoryId?: string;
+  subCategoryId?: string;
+  subCategory?: string;
   purchasePrice: number;
   sellingPrice: number;
   /** Actual / opening stock */
@@ -62,7 +83,7 @@ export interface Material {
   imageSize?: number;
 }
 
-export type InventoryCategory = "Cement" | "Iron" | "Fertilizer";
+export type InventoryCategory = string;
 
 export interface MaterialInventoryRow extends Material {
   actualStock: number;
@@ -170,4 +191,73 @@ export interface KpiCardData {
   sparkline: number[];
   icon: string;
   tone: "primary" | "success" | "warning" | "danger" | "neutral";
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  gst: string;
+  address: string;
+  contactPerson: string;
+  status: "Active" | "Inactive";
+  avatarColor: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface SupplierOrder {
+  id: string;
+  orderNumber: string;
+  supplierId: string;
+  materialId: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+  status: "Ordered" | "Received" | "Cancelled";
+  orderedAt: string;
+  receivedAt?: string;
+  notes?: string;
+  createdBy: string;
+}
+
+export interface ReceivedStock {
+  id: string;
+  receiptNumber: string;
+  orderId: string;
+  supplierId: string;
+  materialId: string;
+  quantity: number;
+  unitPrice: number;
+  totalAmount: number;
+  receivedAt: string;
+  receivedBy: string;
+  notes?: string;
+}
+
+/** HR / payroll staff (distinct from login AppUser accounts) */
+export type StaffWorkType = "Monthly" | "Weekly" | "Daily" | "Hourly";
+export type StaffStatus = "Active" | "Inactive" | "On Leave";
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  role: string;
+  department: string;
+  workType: StaffWorkType;
+  /** Base pay for the work period (monthly salary / weekly wage / daily / hourly rate) */
+  basicSalary: number;
+  allowances: number;
+  deductions: number;
+  joinDate: string;
+  lastPaidDate: string;
+  status: StaffStatus;
+  avatarColor: string;
+  bankAccount?: string;
+  pan?: string;
+  address?: string;
+  notes?: string;
 }

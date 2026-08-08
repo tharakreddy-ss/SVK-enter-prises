@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import {
-  Bell,
   Menu,
   Moon,
   Search,
@@ -14,16 +13,27 @@ import {
   User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NotificationBell } from "@/components/navbar/notification-bell";
 import { useUiStore } from "@/store/ui-store";
 import { cn } from "@/lib/helpers";
 
 type Props = {
   userName?: string | null;
+  roleLabel?: string;
+  settingsHref?: string;
+  profileHref?: string;
+  /** @deprecated Live count comes from mock notifications */
   notificationCount?: number;
   signOutAction: () => Promise<void>;
 };
 
-export function Navbar({ userName, notificationCount = 0, signOutAction }: Props) {
+export function Navbar({
+  userName,
+  roleLabel = "Administrator",
+  settingsHref = "/settings",
+  profileHref = "/profile",
+  signOutAction,
+}: Props) {
   const { theme, setTheme } = useTheme();
   const { toggleRightPanel, rightPanelOpen, toggleMobileSidebar } = useUiStore();
 
@@ -44,7 +54,7 @@ export function Navbar({ userName, notificationCount = 0, signOutAction }: Props
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <input
           placeholder="Search invoices, customers, materials…"
-          className="h-10 w-full rounded-xl border border-border bg-white/80 pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 dark:bg-card"
+          className="h-10 w-full rounded-xl border border-border bg-white/90 pl-10 pr-4 text-sm shadow-sm outline-none transition focus:border-primary focus:shadow-[0_0_0_3px_rgba(15,118,110,0.12)] focus:ring-0 dark:bg-card"
         />
       </div>
 
@@ -69,16 +79,9 @@ export function Navbar({ userName, notificationCount = 0, signOutAction }: Props
           <Moon className="hidden h-4 w-4 dark:block" />
         </Button>
 
-        <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
-          <Bell className="h-4 w-4" />
-          {notificationCount > 0 && (
-            <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">
-              {notificationCount}
-            </span>
-          )}
-        </Button>
+        <NotificationBell />
 
-        <Link href="/settings">
+        <Link href={settingsHref}>
           <Button variant="ghost" size="icon" aria-label="Settings">
             <Settings className="h-4 w-4" />
           </Button>
@@ -89,10 +92,14 @@ export function Navbar({ userName, notificationCount = 0, signOutAction }: Props
             {(userName ?? "A").slice(0, 1).toUpperCase()}
           </div>
           <div className="pr-1">
-            <div className="text-xs font-semibold leading-none">{userName ?? "Admin"}</div>
-            <div className="mt-1 text-[10px] text-muted-foreground">Administrator</div>
+            <div className="text-xs font-semibold leading-none">
+              {userName ?? "Admin"}
+            </div>
+            <div className="mt-1 text-[10px] text-muted-foreground">
+              {roleLabel}
+            </div>
           </div>
-          <Link href="/profile" className="rounded-lg p-1.5 hover:bg-muted">
+          <Link href={profileHref} className="rounded-lg p-1.5 hover:bg-muted">
             <User className="h-3.5 w-3.5 text-muted-foreground" />
           </Link>
           <form action={signOutAction}>

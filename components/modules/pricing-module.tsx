@@ -117,7 +117,7 @@ export function PricingModule({ data }: Props) {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="module-page">
       <ModuleHeader
         title="Price Management"
         description="Centralized selling & purchase prices from the shared Materials inventory — single source of truth for ERP and the customer mobile app."

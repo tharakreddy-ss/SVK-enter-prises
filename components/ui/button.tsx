@@ -6,13 +6,15 @@ type Size = "sm" | "md" | "lg" | "icon";
 
 const variants: Record<Variant, string> = {
   primary:
-    "bg-primary text-primary-foreground hover:bg-[#0d9488] shadow-sm",
+    "bg-gradient-to-b from-[#0d9488] to-primary text-primary-foreground shadow-[0_8px_20px_-10px_rgba(15,118,110,0.65)] hover:from-[#14b8a6] hover:to-[#0f766e] hover:shadow-[0_12px_28px_-12px_rgba(15,118,110,0.75)]",
   secondary:
-    "bg-white text-slate-800 border border-border hover:bg-slate-50 dark:bg-card dark:text-foreground",
-  ghost: "bg-transparent text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800",
-  danger: "bg-danger text-white hover:bg-red-700",
+    "bg-white text-slate-800 border border-border shadow-sm hover:bg-slate-50 hover:shadow-md dark:bg-card dark:text-foreground",
+  ghost:
+    "bg-transparent text-slate-700 hover:bg-slate-100/90 dark:text-slate-200 dark:hover:bg-slate-800",
+  danger:
+    "bg-gradient-to-b from-red-500 to-danger text-white shadow-[0_8px_20px_-10px_rgba(220,38,38,0.55)] hover:from-red-400 hover:to-red-700",
   outline:
-    "border border-primary/30 text-primary bg-primary/5 hover:bg-primary/10",
+    "border border-primary/35 text-primary bg-primary/5 shadow-sm hover:bg-primary/10 hover:shadow-md",
 };
 
 const sizes: Record<Size, string> = {

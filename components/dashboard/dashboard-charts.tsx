@@ -40,7 +40,7 @@ function ChartCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay }}
       whileHover={{ y: -6, transition: { duration: 0.25 } }}
-      className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] transition-[box-shadow,border-color] duration-250 hover:border-primary/30 hover:shadow-[var(--shadow-lift)]"
+      className="card-3d card-3d-static p-4 transition-[box-shadow,border-color] duration-250 hover:border-primary/30 hover:shadow-[var(--shadow-lift)]"
     >
       <h3 className="mb-4 text-sm font-semibold tracking-tight">{title}</h3>
       <div className="h-64 w-full">{children}</div>

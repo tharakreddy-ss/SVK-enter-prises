@@ -1,33 +1,36 @@
 import { auth } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
+import { ModuleHeader } from "@/components/layout/module-header";
 
-export default async function ProfilePage() {
+export default async function AdminProfilePage() {
   const session = await auth();
 
   return (
-    <div className="flex-1 p-6">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-        Profile
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">Your account details</p>
+    <div className="module-page">
+      <ModuleHeader
+        title="Profile"
+        description="Your admin account details"
+        breadcrumbs={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Profile" },
+        ]}
+      />
 
-      <div className="mt-6 max-w-lg space-y-4 rounded-xl border border-border bg-card p-6 shadow-[var(--shadow-soft)]">
+      <div className="card-3d card-3d-static max-w-lg space-y-4 p-5 md:p-6">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Name
+          <div className="module-panel-title">Name</div>
+          <div className="mt-1 text-sm font-semibold text-foreground">
+            {session?.user?.name}
           </div>
-          <div className="mt-1 text-sm font-medium">{session?.user?.name}</div>
         </div>
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Email
+          <div className="module-panel-title">Email</div>
+          <div className="mt-1 text-sm font-semibold text-foreground">
+            {session?.user?.email}
           </div>
-          <div className="mt-1 text-sm font-medium">{session?.user?.email}</div>
         </div>
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Role
-          </div>
+          <div className="module-panel-title">Role</div>
           <div className="mt-1">
             <Badge>{session?.user?.role}</Badge>
           </div>

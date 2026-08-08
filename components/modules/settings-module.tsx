@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "next-themes";
+import { toast } from "sonner";
 import {
   Building2,
   Check,
@@ -21,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PrintActions } from "@/components/print/print-actions";
 import { COMPANY } from "@/lib/constants";
+import { changeOwnPasswordAction } from "@/app/actions/settings";
 import { cn } from "@/lib/helpers";
 
 type Section =
@@ -48,25 +50,35 @@ const SECTIONS: {
   { id: "notifications", label: "Notifications", icon: Bell },
 ];
 
+const SETTINGS_STORAGE_KEY = "svk-erp-settings-v1";
+
+type Props = {
+  basePath?: string;
+  variant?: "admin" | "super-admin";
+  profileUser?: { name: string; email: string; role?: string };
+};
+
 function SettingsCard({
   title,
   description,
   children,
   onSave,
   saved,
+  saving,
 }: {
   title: string;
   description?: string;
   children: React.ReactNode;
   onSave: () => void;
   saved: boolean;
+  saving?: boolean;
 }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="rounded-xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]"
+      className="card-3d card-3d-static p-5"
     >
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -75,8 +87,8 @@ function SettingsCard({
             <p className="mt-1 text-sm text-muted-foreground">{description}</p>
           ) : null}
         </div>
-        <Button size="sm" onClick={onSave}>
-          Save
+        <Button size="sm" onClick={onSave} disabled={saving}>
+          {saving ? "Saving…" : "Save"}
         </Button>
       </div>
       {children}
@@ -137,19 +149,40 @@ function Toggle({
   );
 }
 
-export function SettingsModule() {
+export function SettingsModule({
+  basePath = "",
+  variant = "admin",
+  profileUser,
+}: Props) {
+  const home = basePath ? `${basePath}/dashboard` : "/dashboard";
+  const isSuperAdminSettings = variant === "super-admin";
+  const sections = SECTIONS.filter((s) => {
+    if (isSuperAdminSettings) return true;
+    // Admin: operational prefs only (no org-wide security toggle)
+    return s.id !== "security";
+  });
   const { theme, setTheme } = useTheme();
   const [active, setActive] = useState<Section>("company");
   const [savedSection, setSavedSection] = useState<Section | null>(null);
+  const [pwdPending, startPwdTransition] = useTransition();
 
-  const [company, setCompany] = useState({
-    name: "SVK Enterprises",
-    address: "Main Road, Proddatur, Andhra Pradesh 516360",
-    phone: "+91 98765 43210",
+  const [company, setCompany] = useState<{
+    name: string;
+    address: string;
+    phone: string;
+  }>({
+    name: COMPANY.legalName,
+    address: COMPANY.address,
+    phone: COMPANY.phone,
   });
 
-  const [gst, setGst] = useState({
-    gstin: "37AABCS1234F1Z5",
+  const [gst, setGst] = useState<{
+    gstin: string;
+    cgst: string;
+    sgst: string;
+    igst: string;
+  }>({
+    gstin: COMPANY.gstin,
     cgst: "9",
     sgst: "9",
     igst: "18",
@@ -157,13 +190,14 @@ export function SettingsModule() {
 
   const [invoice, setInvoice] = useState({
     prefix: "INV-2026",
-    terms: "Payment due within 15 days. Late payments may attract 1.5% monthly interest.",
+    terms:
+      "Payment due within 15 days. Late payments may attract 1.5% monthly interest.",
     footer: "Thank you for your business — SVK Enterprises",
   });
 
   const [profile, setProfile] = useState({
-    name: "SVK Super Admin",
-    email: "superadmin@svk.local",
+    name: profileUser?.name ?? "SVK Super Admin",
+    email: profileUser?.email ?? "superadmin@svk.local",
   });
 
   const [password, setPassword] = useState({
@@ -182,7 +216,82 @@ export function SettingsModule() {
     userActivity: true,
   });
 
+  useEffect(() => {
+    if (profileUser) {
+      setProfile({ name: profileUser.name, email: profileUser.email });
+    }
+  }, [profileUser]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        company?: typeof company;
+        gst?: typeof gst;
+        invoice?: typeof invoice;
+        notifications?: typeof notifications;
+        security?: typeof security;
+      };
+      if (parsed.company) setCompany(parsed.company);
+      if (parsed.gst) setGst(parsed.gst);
+      if (parsed.invoice) setInvoice(parsed.invoice);
+      if (parsed.notifications) setNotifications(parsed.notifications);
+      if (parsed.security) setSecurity(parsed.security);
+    } catch {
+      /* ignore corrupt storage */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function persistPrefs() {
+    localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ company, gst, invoice, notifications, security }),
+    );
+  }
+
   function save(section: Section) {
+    if (section === "password") {
+      if (password.next.length < 6) {
+        toast.error("New password must be at least 6 characters");
+        return;
+      }
+      if (password.next !== password.confirm) {
+        toast.error("New password and confirmation do not match");
+        return;
+      }
+      startPwdTransition(async () => {
+        const fd = new FormData();
+        fd.set("current", password.current);
+        fd.set("next", password.next);
+        fd.set("confirm", password.confirm);
+        const result = await changeOwnPasswordAction({}, fd);
+        if (result.error) {
+          toast.error(result.error);
+          return;
+        }
+        toast.success(result.success ?? "Password updated");
+        setPassword({ current: "", next: "", confirm: "" });
+        setSavedSection("password");
+      });
+      return;
+    }
+
+    if (
+      section === "company" ||
+      section === "gst" ||
+      section === "invoice" ||
+      section === "notifications" ||
+      section === "security"
+    ) {
+      persistPrefs();
+      toast.success("Settings saved");
+    } else if (section === "profile") {
+      toast.message("Profile name/email come from your login account");
+    } else if (section === "theme") {
+      toast.success("Theme preference updated");
+    }
     setSavedSection(section);
   }
 
@@ -193,13 +302,17 @@ export function SettingsModule() {
   }, [savedSection]);
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="module-page">
       <ModuleHeader
-        title="Settings"
-        description="Company preferences, tax configuration, and account controls."
+        title={isSuperAdminSettings ? "System Settings" : "Settings"}
+        description={
+          isSuperAdminSettings
+            ? "Organization preferences, tax configuration, and account controls."
+            : "Your profile, password, invoice preferences, and operational alerts."
+        }
         breadcrumbs={[
-          { label: "Home", href: "/dashboard" },
-          { label: "Settings" },
+          { label: "Home", href: home },
+          { label: isSuperAdminSettings ? "System Settings" : "Settings" },
         ]}
         actions={
           <PrintActions
@@ -207,11 +320,11 @@ export function SettingsModule() {
               title: "Company Settings",
               subtitle: "Company profile snapshot",
               meta: [
-                { label: "Legal Name", value: COMPANY.legalName },
-                { label: "Address", value: COMPANY.address },
-                { label: "Phone", value: COMPANY.phone },
-                { label: "Email", value: COMPANY.email },
-                { label: "GSTIN", value: COMPANY.gstin },
+                { label: "Legal Name", value: company.name },
+                { label: "Address", value: company.address },
+                { label: "Phone", value: company.phone },
+                { label: "Email", value: profile.email },
+                { label: "GSTIN", value: gst.gstin },
                 { label: "Website", value: COMPANY.website },
               ],
               sections: [
@@ -222,12 +335,12 @@ export function SettingsModule() {
                     { key: "value", header: "Value" },
                   ],
                   rows: [
-                    { field: "Trade Name", value: COMPANY.tradeName },
+                    { field: "Trade Name", value: company.name },
                     { field: "Tagline", value: COMPANY.tagline },
-                    { field: "Address", value: COMPANY.address },
-                    { field: "Phone", value: COMPANY.phone },
-                    { field: "Email", value: COMPANY.email },
-                    { field: "GSTIN", value: COMPANY.gstin },
+                    { field: "Address", value: company.address },
+                    { field: "Phone", value: company.phone },
+                    { field: "Email", value: profile.email },
+                    { field: "GSTIN", value: gst.gstin },
                   ],
                 },
               ],
@@ -236,9 +349,9 @@ export function SettingsModule() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
-        <nav className="space-y-1 rounded-xl border border-border bg-card p-2 shadow-[var(--shadow-soft)]">
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
+      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+        <nav className="card-3d card-3d-static h-fit space-y-1 p-2 lg:sticky lg:top-0">
+          {sections.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -260,7 +373,11 @@ export function SettingsModule() {
           {active === "company" && (
             <SettingsCard
               title="Company Details"
-              description="Business identity shown on invoices and reports."
+              description={
+                isSuperAdminSettings
+                  ? "Organization identity shown on invoices and reports."
+                  : "Company details used on invoices and customer documents."
+              }
               onSave={() => save("company")}
               saved={savedSection === "company"}
             >
@@ -474,7 +591,7 @@ export function SettingsModule() {
           {active === "profile" && (
             <SettingsCard
               title="Profile"
-              description="Your display name and contact email."
+              description="Your account details from login (read-only)."
               onSave={() => save("profile")}
               saved={savedSection === "profile"}
             >
@@ -484,10 +601,8 @@ export function SettingsModule() {
                   <Input
                     id="profile-name"
                     value={profile.name}
-                    onChange={(e) =>
-                      setProfile((p) => ({ ...p, name: e.target.value }))
-                    }
-                    className="rounded-xl border-border"
+                    readOnly
+                    className="rounded-xl border-border bg-muted/40"
                   />
                 </div>
                 <div>
@@ -496,10 +611,8 @@ export function SettingsModule() {
                     id="profile-email"
                     type="email"
                     value={profile.email}
-                    onChange={(e) =>
-                      setProfile((p) => ({ ...p, email: e.target.value }))
-                    }
-                    className="rounded-xl border-border"
+                    readOnly
+                    className="rounded-xl border-border bg-muted/40"
                   />
                 </div>
               </div>
@@ -512,6 +625,7 @@ export function SettingsModule() {
               description="Update your login credentials."
               onSave={() => save("password")}
               saved={savedSection === "password"}
+              saving={pwdPending}
             >
               <div className="grid max-w-md gap-4">
                 <div>
@@ -594,14 +708,16 @@ export function SettingsModule() {
                   label="Daily Summary"
                   description="End-of-day sales and collection digest"
                 />
-                <Toggle
-                  checked={notifications.userActivity}
-                  onChange={(v) =>
-                    setNotifications((n) => ({ ...n, userActivity: v }))
-                  }
-                  label="User Activity"
-                  description="Team login and permission changes"
-                />
+                {isSuperAdminSettings ? (
+                  <Toggle
+                    checked={notifications.userActivity}
+                    onChange={(v) =>
+                      setNotifications((n) => ({ ...n, userActivity: v }))
+                    }
+                    label="User Activity"
+                    description="Team login and permission changes"
+                  />
+                ) : null}
               </div>
             </SettingsCard>
           )}
