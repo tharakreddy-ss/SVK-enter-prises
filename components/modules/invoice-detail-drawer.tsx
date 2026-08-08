@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Printer, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatINR } from "@/lib/mock-db/utils";
@@ -41,7 +42,7 @@ export function InvoiceDetailDrawer({ open, invoice, onClose }: Props) {
 
   function handlePrint() {
     if (!invoice) return;
-    printDocument({
+    const ok = printDocument({
       title: `Invoice ${invoice.invoiceNumber}`,
       subtitle: "Tax Invoice / Bill of Supply",
       meta: [
@@ -87,6 +88,9 @@ export function InvoiceDetailDrawer({ open, invoice, onClose }: Props) {
         ? `<p style="margin:0 0 12px;color:#64748b"><strong>Remarks:</strong> ${invoice.remarks}</p>`
         : undefined,
     });
+    if (!ok) {
+      toast.error("Could not open print dialog. Check browser popup settings.");
+    }
   }
 
   return (

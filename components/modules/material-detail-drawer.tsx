@@ -39,9 +39,17 @@ type Props = {
   open: boolean;
   detail: Detail | null;
   onClose: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 };
 
-export function MaterialDetailDrawer({ open, detail, onClose }: Props) {
+export function MaterialDetailDrawer({
+  open,
+  detail,
+  onClose,
+  onEdit,
+  onDelete,
+}: Props) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -91,9 +99,21 @@ export function MaterialDetailDrawer({ open, detail, onClose }: Props) {
                   </p>
                 </div>
               </div>
-              <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
-                <X className="h-4 w-4" />
-              </Button>
+              <div className="flex items-start gap-2">
+                {onEdit ? (
+                  <Button variant="secondary" size="sm" onClick={onEdit}>
+                    Edit
+                  </Button>
+                ) : null}
+                {onDelete ? (
+                  <Button variant="danger" size="sm" onClick={onDelete}>
+                    Delete
+                  </Button>
+                ) : null}
+                <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
 
             <div className="flex-1 space-y-6 overflow-y-auto p-5">

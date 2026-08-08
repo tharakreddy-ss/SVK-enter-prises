@@ -51,7 +51,7 @@ function formatRole(role: AppUser["role"]) {
 
 export function UsersModule({ data }: Props) {
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="module-page">
       <ModuleHeader
         title="Users"
         description="Team access, roles, permissions, and activity audit trail."

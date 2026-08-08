@@ -1,9 +1,9 @@
 "use client";
 
-import { getMaterialsModuleData } from "@/services/modules.service";
-import { MaterialsModule } from "@/components/modules/materials-module";
+import { MaterialsCatalogModule } from "@/components/modules/materials-catalog-module";
+import { getMaterialsCatalogTree } from "@/lib/mock-api/catalog";
 
 export default function MaterialsPage() {
-  const data = getMaterialsModuleData();
-  return <MaterialsModule data={data} />;
+  const data = getMaterialsCatalogTree();
+  return <MaterialsCatalogModule data={data} basePath="" />;
 }

@@ -34,30 +34,39 @@ export function PrintActions({
   const [open, setOpen] = useState(false);
 
   function handlePrint(doc: PrintDocumentOptions = document) {
-    try {
-      printDocument(doc);
-      setOpen(false);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not print");
+    const ok = printDocument(doc);
+    setOpen(false);
+    if (!ok) {
+      toast.error("Could not open print dialog. Check browser popup settings.");
     }
   }
 
   function handlePdf() {
     // Browser print dialog → Save as PDF
-    handlePrint({ ...document, title: `${document.title} (PDF)` });
-    toast.message("Use Save as PDF in the print dialog");
+    const ok = printDocument({ ...document, title: `${document.title} (PDF)` });
+    if (ok) {
+      toast.message("Use Save as PDF in the print dialog");
+    } else {
+      toast.error("Could not open print dialog. Check browser popup settings.");
+    }
   }
 
   function handleExcel() {
-    const section = document.sections[0];
-    const payload = excel ?? {
-      filename: document.title.replace(/\s+/g, "-").toLowerCase(),
-      columns: section?.columns ?? [],
-      rows: section?.rows ?? [],
-    };
-    exportToExcel(payload.filename, payload.columns, payload.rows);
-    toast.success("Excel (CSV) exported");
-    setOpen(false);
+    try {
+      const section = document.sections[0];
+      const payload = excel ?? {
+        filename: document.title.replace(/\s+/g, "-").toLowerCase(),
+        columns: section?.columns ?? [],
+        rows: section?.rows ?? [],
+      };
+      exportToExcel(payload.filename, payload.columns, payload.rows);
+      toast.success("Excel (CSV) exported");
+      setOpen(false);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not export Excel",
+      );
+    }
   }
 
   return (

@@ -27,7 +27,7 @@ export function LoginForm() {
           type="email"
           autoComplete="email"
           required
-          defaultValue="admin@svk.local"
+          defaultValue="superadmin@svk.local"
         />
       </div>
 
@@ -39,7 +39,7 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          defaultValue="admin123"
+          defaultValue="superadmin123"
         />
       </div>
 

@@ -4,88 +4,122 @@ import type {
   LedgerEntry,
   NotificationItem,
   PriceUpdate,
+  ReceivedStock,
   Sale,
+  SupplierOrder,
 } from "@/types/dashboard";
-import { customers as baseCustomers, materials, users } from "./seed-static";
-import { createSeededRandom, daysAgo } from "./utils";
+import {
+  customers as baseCustomers,
+  materials as baseMaterials,
+  suppliers,
+  users,
+  staff,
+  catalogCategories,
+  catalogSubCategories,
+} from "./seed-static";
+import { daysAgo } from "./utils";
 
-const creators = ["SVK Super Admin", "Ravi Kumar", "Suresh Babu", "Priya Sales"];
+const CREATORS = [
+  "SVK Super Admin",
+  "Ravi Kumar",
+  "Priya Sales",
+  "Suresh Babu",
+  "Divya Billing",
+];
 
-function generateSales(): Sale[] {
-  const rand = createSeededRandom(20260730);
-  const sales: Sale[] = [];
-  let invoice = 1000;
-
-  // At least 30 sales per material for inventory drawer history
-  for (const material of materials) {
-    for (let i = 0; i < 30; i++) {
-      const dayOffset = Math.floor(rand() * 30);
-      const date = daysAgo(dayOffset);
-      const customer = baseCustomers[Math.floor(rand() * baseCustomers.length)];
-      const maxQty =
-        material.category === "Iron"
-          ? Math.max(20, Math.floor(material.openingStock / 80))
-          : Math.max(5, Math.floor(material.openingStock / 60));
-      const quantity = Math.max(1, Math.round(1 + rand() * maxQty));
-      const purchasePrice = material.purchasePrice;
-      const sellingPrice = material.sellingPrice;
-      const gstPercent = material.gstPercent;
-      const amount = quantity * sellingPrice;
-      const gst = amount * (gstPercent / 100);
-      const discount = Math.round(rand() * 600);
-      const billTotal = Math.max(0, amount + gst - discount);
-      const payRatio = 0.45 + rand() * 0.55;
-      const paid = Math.round(billTotal * payRatio);
-      const pending = Math.max(0, billTotal - paid);
-      const status: Sale["status"] =
-        pending === 0 ? "Paid" : paid === 0 ? "Unpaid" : "Partial";
-      const modes = ["Cash", "UPI", "Bank Transfer", "Cheque", "Credit"];
-
-      sales.push({
-        id: `sale-${material.id}-${i + 1}`,
-        invoiceNumber: `INV-2026-${String(invoice++)}`,
-        customerId: customer.id,
-        materialId: material.id,
-        date: date.toISOString(),
-        quantity,
-        purchasePrice,
-        sellingPrice,
-        gstPercent,
-        discount,
-        paid,
-        pending,
-        createdBy: creators[Math.floor(rand() * creators.length)],
-        status,
-        paymentMode: modes[Math.floor(rand() * modes.length)],
-        remarks:
-          rand() > 0.7
-            ? "Site delivery scheduled"
-            : rand() > 0.5
-              ? "Counter sale"
-              : "Credit terms as agreed",
-      });
-    }
-  }
-
-  return sales.sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-  );
+function lineTotal(
+  qty: number,
+  sell: number,
+  gstPercent: number,
+  discount: number,
+) {
+  const amount = qty * sell;
+  const gst = amount * (gstPercent / 100);
+  return Number(Math.max(0, amount + gst - discount).toFixed(2));
 }
 
-function deriveCustomers(sales: Sale[]): Customer[] {
-  return baseCustomers.map((c) => {
+/** 10 seeded sales — mix of Paid / Partial / Unpaid across active customers */
+function generateSales(): Sale[] {
+  const specs: {
+    customerId: string;
+    materialId: string;
+    days: number;
+    qty: number;
+    discount: number;
+    /** 0 = unpaid, 0.5 = partial, 1 = paid */
+    paidRatio: number;
+    mode: string;
+  }[] = [
+    { customerId: "c1", materialId: "m1", days: 1, qty: 20, discount: 0, paidRatio: 1, mode: "UPI" },
+    { customerId: "c2", materialId: "m2", days: 2, qty: 500, discount: 200, paidRatio: 0.5, mode: "Cash" },
+    { customerId: "c3", materialId: "m3", days: 3, qty: 10, discount: 0, paidRatio: 0, mode: "Credit" },
+    { customerId: "c4", materialId: "m4", days: 4, qty: 2, discount: 0, paidRatio: 1, mode: "Bank Transfer" },
+    { customerId: "c5", materialId: "m5", days: 5, qty: 1000, discount: 500, paidRatio: 0.4, mode: "Cheque" },
+    { customerId: "c6", materialId: "m6", days: 6, qty: 40, discount: 0, paidRatio: 1, mode: "UPI" },
+    { customerId: "c7", materialId: "m7", days: 7, qty: 4, discount: 100, paidRatio: 0, mode: "Credit" },
+    { customerId: "c8", materialId: "m9", days: 8, qty: 3, discount: 0, paidRatio: 1, mode: "Cash" },
+    { customerId: "c10", materialId: "m2", days: 9, qty: 800, discount: 0, paidRatio: 0.6, mode: "Bank Transfer" },
+    { customerId: "c1", materialId: "m10", days: 10, qty: 5, discount: 0, paidRatio: 0.5, mode: "UPI" },
+  ];
+
+  return specs.map((s, i) => {
+    const material = baseMaterials.find((m) => m.id === s.materialId)!;
+    const total = lineTotal(
+      s.qty,
+      material.sellingPrice,
+      material.gstPercent,
+      s.discount,
+    );
+    const paid =
+      s.paidRatio >= 1
+        ? total
+        : s.paidRatio <= 0
+          ? 0
+          : Number((total * s.paidRatio).toFixed(2));
+    const pending = Number((total - paid).toFixed(2));
+    const status: Sale["status"] =
+      pending <= 0.001 ? "Paid" : paid <= 0.001 ? "Unpaid" : "Partial";
+    const date = daysAgo(s.days);
+    date.setHours(10 + (i % 6), 15 + i * 3, 0, 0);
+
+    return {
+      id: `sale-${i + 1}`,
+      invoiceNumber: `INV-2026-${1001 + i}`,
+      customerId: s.customerId,
+      materialId: s.materialId,
+      date: date.toISOString(),
+      quantity: s.qty,
+      purchasePrice: material.purchasePrice,
+      sellingPrice: material.sellingPrice,
+      gstPercent: material.gstPercent,
+      discount: s.discount,
+      paid: status === "Paid" ? total : paid,
+      pending: status === "Paid" ? 0 : pending,
+      createdBy: CREATORS[i % CREATORS.length],
+      status: status === "Paid" ? "Paid" : status,
+      paymentMode: s.mode,
+      remarks: status === "Unpaid" ? "Credit sale" : "Counter / delivery sale",
+    };
+  });
+}
+
+function syncCustomerFinancials(
+  customers: Customer[],
+  sales: Sale[],
+): Customer[] {
+  return customers.map((c) => {
     const rows = sales.filter((s) => s.customerId === c.id);
-    const totalPurchased = rows.reduce((sum, s) => {
-      const amount = s.quantity * s.sellingPrice;
-      const gst = amount * (s.gstPercent / 100);
-      return sum + Math.max(0, amount + gst - (s.discount ?? 0));
-    }, 0);
+    const totalPurchased = rows.reduce(
+      (sum, s) =>
+        sum + lineTotal(s.quantity, s.sellingPrice, s.gstPercent, s.discount),
+      0,
+    );
     const paidAmount = rows.reduce((sum, s) => sum + s.paid, 0);
     const pendingAmount = rows.reduce((sum, s) => sum + s.pending, 0);
     const paidRows = rows.filter((s) => s.paid > 0);
     const lastPaymentDate =
       paidRows.length > 0
-        ? paidRows.sort(
+        ? [...paidRows].sort(
             (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
           )[0].date
         : "";
@@ -100,6 +134,22 @@ function deriveCustomers(sales: Sale[]): Customer[] {
   });
 }
 
+function applyStockFromSales() {
+  const soldByMaterial = new Map<string, number>();
+  for (const s of sales) {
+    soldByMaterial.set(
+      s.materialId,
+      (soldByMaterial.get(s.materialId) ?? 0) + s.quantity,
+    );
+  }
+
+  return baseMaterials.map((m) => {
+    const sold = soldByMaterial.get(m.id) ?? 0;
+    const stock = Math.max(0, m.openingStock - sold - (m.recordedSoldStock ?? 0));
+    return { ...m, stock };
+  });
+}
+
 function generateLedger(sales: Sale[]): LedgerEntry[] {
   const byCustomer = new Map<string, Sale[]>();
   for (const s of sales) {
@@ -109,27 +159,28 @@ function generateLedger(sales: Sale[]): LedgerEntry[] {
   }
 
   const entries: LedgerEntry[] = [];
-  let n = 0;
-  const modes = ["Cash", "UPI", "Bank Transfer", "Cheque", "Credit"];
+  let seq = 1;
 
   for (const [customerId, rows] of byCustomer) {
-    const sorted = [...rows].sort(
+    const ordered = [...rows].sort(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
     );
     let balance = 0;
-    for (const s of sorted) {
-      const amount = Math.max(
-        0,
-        s.quantity * s.sellingPrice * (1 + s.gstPercent / 100) - (s.discount ?? 0),
+    for (const s of ordered) {
+      const total = lineTotal(
+        s.quantity,
+        s.sellingPrice,
+        s.gstPercent,
+        s.discount,
       );
-      balance += amount;
+      balance += total;
       entries.push({
-        id: `led-${++n}`,
+        id: `led-${seq++}`,
         customerId,
         saleId: s.id,
         type: "Invoice",
         description: `Invoice ${s.invoiceNumber}`,
-        debit: amount,
+        debit: total,
         credit: 0,
         balance,
         date: s.date,
@@ -137,22 +188,24 @@ function generateLedger(sales: Sale[]): LedgerEntry[] {
         paymentType: "Invoice",
         referenceNumber: s.invoiceNumber,
       });
+
       if (s.paid > 0) {
         balance -= s.paid;
-        const mode = s.paymentMode ?? modes[n % modes.length];
+        const payDate = new Date(s.date);
+        payDate.setMinutes(payDate.getMinutes() + 5);
         entries.push({
-          id: `led-${++n}`,
+          id: `led-${seq++}`,
           customerId,
           saleId: s.id,
           type: "Payment",
-          description: `Payment against ${s.invoiceNumber}`,
+          description: `Payment for ${s.invoiceNumber}`,
           debit: 0,
           credit: s.paid,
           balance,
-          date: s.date,
+          date: payDate.toISOString(),
           createdBy: s.createdBy,
-          paymentType: mode,
-          referenceNumber: `TXN-${s.invoiceNumber.replace(/\D/g, "")}${String(n).padStart(3, "0")}`,
+          paymentType: s.paymentMode ?? "Cash",
+          referenceNumber: s.invoiceNumber,
         });
       }
     }
@@ -163,109 +216,208 @@ function generateLedger(sales: Sale[]): LedgerEntry[] {
   );
 }
 
+function generateSupplierOrders(): {
+  orders: SupplierOrder[];
+  received: ReceivedStock[];
+} {
+  const orders: SupplierOrder[] = [];
+  const received: ReceivedStock[] = [];
+
+  for (let i = 0; i < 10; i++) {
+    const supplier = suppliers[i];
+    const material = baseMaterials[i];
+    const qty =
+      material.category === "Iron" || material.category === "Bricks"
+        ? 200 + i * 50
+        : 30 + i * 5;
+    const unitPrice = material.purchasePrice;
+    const totalAmount = qty * unitPrice;
+    const orderedAt = daysAgo(25 - i * 2).toISOString();
+    const isReceived = i < 7;
+    const orderId = `so${i + 1}`;
+    const orderNumber = `PO-${5001 + i}`;
+
+    orders.push({
+      id: orderId,
+      orderNumber,
+      supplierId: supplier.id,
+      materialId: material.id,
+      quantity: qty,
+      unitPrice,
+      totalAmount,
+      status: isReceived ? "Received" : "Ordered",
+      orderedAt,
+      receivedAt: isReceived ? daysAgo(22 - i * 2).toISOString() : undefined,
+      notes: isReceived ? "Stock verified on arrival" : "Awaiting delivery",
+      createdBy: "SVK Super Admin",
+    });
+
+    if (isReceived) {
+      received.push({
+        id: `rs${i + 1}`,
+        receiptNumber: `GRN-${7001 + i}`,
+        orderId,
+        supplierId: supplier.id,
+        materialId: material.id,
+        quantity: qty,
+        unitPrice,
+        totalAmount,
+        receivedAt: daysAgo(22 - i * 2).toISOString(),
+        receivedBy: "SVK Super Admin",
+        notes: "Added to warehouse stock",
+      });
+    }
+  }
+
+  return { orders, received };
+}
+
 function generatePriceHistory(): PriceUpdate[] {
-  const rand = createSeededRandom(99);
-  const updates: PriceUpdate[] = [];
-  for (let i = 0; i < 20; i++) {
-    const m = materials[Math.floor(rand() * materials.length)];
-    const delta = 0.02 + rand() * 0.08;
-    const up = rand() > 0.35;
-    const factor = up ? 1 + delta : 1 - delta;
-    const oldSell = Math.round(m.sellingPrice / factor);
-    const oldPurchase = Math.round(m.purchasePrice / factor);
-    updates.push({
+  return baseMaterials.map((m, i) => {
+    const factor = 1 + (0.03 + i * 0.005);
+    return {
       id: `pu-${i + 1}`,
       materialId: m.id,
-      oldPurchase,
+      oldPurchase: Math.round(m.purchasePrice / factor),
       newPurchase: m.purchasePrice,
-      oldSell,
+      oldSell: Math.round(m.sellingPrice / factor),
       newSell: m.sellingPrice,
-      changedAt: daysAgo(Math.floor(rand() * 45)).toISOString(),
-      updatedBy: creators[Math.floor(rand() * creators.length)],
-      reason: up ? "Market rate increase" : "Competitive adjustment",
-    });
-  }
-  return updates.sort(
-    (a, b) => new Date(b.changedAt).getTime() - new Date(a.changedAt).getTime(),
-  );
+      changedAt: daysAgo(12 - i).toISOString(),
+      updatedBy: CREATORS[i % CREATORS.length],
+      reason: i % 2 === 0 ? "Market rate increase" : "Supplier revision",
+    };
+  });
 }
 
 function generateActivities(): Activity[] {
-  const rand = createSeededRandom(55);
   const templates: Omit<Activity, "id" | "timestamp">[] = [
-    { type: "invoice", message: "Invoice created for Ramesh Traders", user: "Priya Sales" },
-    { type: "payment", message: "Payment collected from Sai Hardware", user: "Ravi Kumar" },
-    { type: "stock", message: "Stock updated for UltraTech Cement", user: "Suresh Babu" },
-    { type: "price", message: "Price updated for TMT Iron 12mm", user: "SVK Super Admin" },
-    { type: "customer", message: "Customer Anil Constructions onboarded", user: "Ravi Kumar" },
-    { type: "ledger", message: "Ledger adjusted for Srinivasa Constructions", user: "Ravi Kumar" },
-    { type: "user", message: "Sales executive Priya Sales activated", user: "SVK Super Admin" },
-    { type: "settings", message: "Invoice prefix updated to INV-2026", user: "SVK Super Admin" },
-    { type: "invoice", message: "Bulk invoice export completed", user: "Suresh Babu" },
-    { type: "payment", message: "Overdue reminder sent to Sri Durga Builders", user: "Priya Sales" },
+    { type: "invoice", message: "Invoice INV-2026-1001 created for Ramesh Traders", user: "Priya Sales" },
+    { type: "payment", message: "Partial payment collected from Sai Hardware", user: "Ravi Kumar" },
+    { type: "stock", message: "GRN received for UltraTech OPC 53", user: "Suresh Babu" },
+    { type: "price", message: "Price updated for JSW TMT 12mm", user: "SVK Super Admin" },
+    { type: "customer", message: "Customer Anil Constructions verified", user: "Ravi Kumar" },
+    { type: "ledger", message: "Ledger synced after credit sale to Srinivasa Constructions", user: "Suresh Babu" },
+    { type: "user", message: "Staff Priya Sales marked active", user: "SVK Super Admin" },
+    { type: "settings", message: "Invoice settings reviewed", user: "SVK Super Admin" },
+    { type: "invoice", message: "Invoice INV-2026-1009 issued to Venkat Steels", user: "Divya Billing" },
+    { type: "payment", message: "UPI settlement posted for Lakshmi Agencies", user: "Anitha Cash" },
   ];
 
-  return Array.from({ length: 30 }, (_, i) => {
-    const t = templates[i % templates.length];
-    return {
-      id: `act-${i + 1}`,
-      ...t,
-      message: `${t.message} (#${i + 1})`,
-      timestamp: daysAgo(Math.floor(rand() * 14)).toISOString(),
-    };
-  }).sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-  );
+  return templates.map((t, i) => ({
+    id: `act-${i + 1}`,
+    ...t,
+    timestamp: daysAgo(i).toISOString(),
+  }));
+}
+
+function generateNotifications(): NotificationItem[] {
+  return [
+    {
+      id: "n1",
+      title: "Pending payment",
+      body: "Srinivasa Constructions has unpaid invoice INV-2026-1003",
+      type: "payment",
+      time: "12m ago",
+      read: false,
+    },
+    {
+      id: "n2",
+      title: "Low stock watch",
+      body: "Monitor washed river sand after recent loads",
+      type: "stock",
+      time: "1h ago",
+      read: false,
+    },
+    {
+      id: "n3",
+      title: "Today's collection",
+      body: "Follow up on 3 partial payment accounts",
+      type: "task",
+      time: "2h ago",
+      read: true,
+    },
+    {
+      id: "n4",
+      title: "PO awaiting delivery",
+      body: "3 supplier orders still marked Ordered",
+      type: "info",
+      time: "3h ago",
+      read: false,
+    },
+    {
+      id: "n5",
+      title: "Credit hold",
+      body: "Padma Traders is on credit hold — block new credit sales",
+      type: "payment",
+      time: "5h ago",
+      read: false,
+    },
+    {
+      id: "n6",
+      title: "Staff leave",
+      body: "Naresh Supervisor is On Leave this week",
+      type: "task",
+      time: "6h ago",
+      read: true,
+    },
+    {
+      id: "n7",
+      title: "Price revision",
+      body: "Asian Paints emulsion price updated in catalog",
+      type: "info",
+      time: "8h ago",
+      read: false,
+    },
+    {
+      id: "n8",
+      title: "GRN posted",
+      body: "Stock received against PO-5001 to PO-5007",
+      type: "stock",
+      time: "1d ago",
+      read: true,
+    },
+    {
+      id: "n9",
+      title: "Outstanding",
+      body: "Anil Constructions / Balaji Infra have open balances",
+      type: "payment",
+      time: "1d ago",
+      read: false,
+    },
+    {
+      id: "n10",
+      title: "Daily summary",
+      body: "10 invoices seeded — review Sales and Finance modules",
+      type: "task",
+      time: "1d ago",
+      read: true,
+    },
+  ];
 }
 
 const sales = generateSales();
-const customers = deriveCustomers(sales);
+const customers = syncCustomerFinancials([...baseCustomers], sales);
+const materials = applyStockFromSales();
 const ledger = generateLedger(sales);
+const { orders: supplierOrders, received: receivedStock } =
+  generateSupplierOrders();
 const priceHistory = generatePriceHistory();
 const activities = generateActivities();
-
-const notifications: NotificationItem[] = [
-  {
-    id: "n1",
-    title: "Pending payment",
-    body: "Srinivasa Constructions has overdue balance",
-    type: "payment",
-    time: "12m ago",
-    read: false,
-  },
-  {
-    id: "n2",
-    title: "Low stock",
-    body: "ACC Cement below minimum stock",
-    type: "stock",
-    time: "1h ago",
-    read: false,
-  },
-  {
-    id: "n3",
-    title: "Today's task",
-    body: "Follow up on 4 pending collections",
-    type: "task",
-    time: "2h ago",
-    read: true,
-  },
-  {
-    id: "n4",
-    title: "Low stock",
-    body: "JSW Cement needs reorder",
-    type: "stock",
-    time: "3h ago",
-    read: false,
-  },
-];
+const notifications = generateNotifications();
 
 export const mockDb = {
   customers,
-  materials: [...materials],
+  materials,
+  categories: [...catalogCategories],
+  subCategories: [...catalogSubCategories],
   sales,
   ledger,
   priceHistory,
   users,
+  staff: [...staff],
   activities,
   notifications,
+  suppliers: [...suppliers],
+  supplierOrders,
+  receivedStock,
 };

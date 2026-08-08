@@ -5,15 +5,37 @@ const prisma = new PrismaClient();
 
 async function main() {
   const passwordHash = await bcrypt.hash("admin123", 10);
+  const superHash = await bcrypt.hash("superadmin123", 10);
+
+  await prisma.user.upsert({
+    where: { email: "superadmin@svk.local" },
+    update: {
+      name: "SVK Super Admin",
+      role: "SUPER_ADMIN",
+      isActive: true,
+      passwordHash: superHash,
+    },
+    create: {
+      name: "SVK Super Admin",
+      email: "superadmin@svk.local",
+      passwordHash: superHash,
+      role: "SUPER_ADMIN",
+      isActive: true,
+    },
+  });
 
   await prisma.user.upsert({
     where: { email: "admin@svk.local" },
-    update: {},
+    update: {
+      role: "ADMIN",
+      isActive: true,
+    },
     create: {
       name: "SVK Admin",
       email: "admin@svk.local",
       passwordHash,
       role: "ADMIN",
+      isActive: true,
     },
   });
 
@@ -52,7 +74,10 @@ async function main() {
     });
   }
 
-  console.log("Seeded admin@svk.local / admin123 and sample materials");
+  console.log("Seeded:");
+  console.log("  superadmin@svk.local / superadmin123 (SUPER_ADMIN)");
+  console.log("  admin@svk.local / admin123 (ADMIN)");
+  console.log("  + sample materials");
 }
 
 main()

@@ -38,6 +38,8 @@ type ReportsModuleData = {
 
 type Props = {
   data: ReportsModuleData;
+  /** Prefix for portal links, e.g. `/super-admin` */
+  basePath?: string;
 };
 
 function ChartCard({
@@ -57,7 +59,7 @@ function ChartCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay }}
       whileHover={{ y: -6, transition: { duration: 0.25 } }}
-      className={`rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] transition-[box-shadow,border-color] duration-250 hover:border-primary/30 hover:shadow-[var(--shadow-lift)] ${className ?? ""}`}
+      className={`card-3d card-3d-static p-4 transition-[box-shadow,border-color] duration-250 hover:border-primary/30 hover:shadow-[var(--shadow-lift)] ${className ?? ""}`}
     >
       <h3 className="mb-4 text-sm font-semibold tracking-tight">{title}</h3>
       <div className="h-64 w-full">{children}</div>
@@ -65,7 +67,8 @@ function ChartCard({
   );
 }
 
-export function ReportsModule({ data }: Props) {
+export function ReportsModule({ data, basePath = "" }: Props) {
+  const home = basePath ? `${basePath}/dashboard` : "/dashboard";
   const totals = useMemo(() => {
     const weeklyRevenue = data.weekly.reduce((s, d) => s + d.revenue, 0);
     const weeklyExpenses = data.weekly.reduce((s, d) => s + d.expenses, 0);
@@ -87,12 +90,12 @@ export function ReportsModule({ data }: Props) {
   }, [data]);
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="module-page">
       <ModuleHeader
         title="Reports"
         description="Revenue analytics, customer performance, and collection insights."
         breadcrumbs={[
-          { label: "Home", href: "/dashboard" },
+          { label: "Home", href: home },
           { label: "Reports" },
         ]}
         actions={
@@ -144,7 +147,7 @@ export function ReportsModule({ data }: Props) {
         }
       />
 
-      <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           label="Weekly Revenue"
           value={formatINR(totals.weeklyRevenue)}
@@ -179,7 +182,7 @@ export function ReportsModule({ data }: Props) {
         />
       </section>
 
-      <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           label="Units Sold (Top Products)"
           value={totals.topProductQty.toLocaleString("en-IN")}

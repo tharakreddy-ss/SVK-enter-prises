@@ -11,14 +11,17 @@ function soldFromSales(materialId: string) {
     .reduce((sum, s) => sum + s.quantity, 0);
 }
 
-function nextSku(category: Material["category"]) {
-  const prefix =
-    category === "Cement" ? "CEM" : category === "Iron" ? "IRN" : "FRT";
+function nextSku(categoryName: string) {
+  const prefix = categoryName
+    .replace(/[^a-zA-Z]/g, "")
+    .slice(0, 3)
+    .toUpperCase()
+    .padEnd(3, "X");
   const seq = String(mockDb.materials.length + 1).padStart(4, "0");
   return `${prefix}-${seq}`;
 }
 
-const CATEGORY_EMOJI: Record<Material["category"], string> = {
+const CATEGORY_EMOJI: Record<string, string> = {
   Cement: "🧱",
   Iron: "⚙️",
   Fertilizer: "🌾",
@@ -38,24 +41,34 @@ const UNIT_MAP: Record<string, string> = {
 
 export function createMaterial(raw: MaterialCreateInput): Material {
   const data = materialCreateSchema.parse(raw);
-  const remaining = Math.max(0, data.actualStock - data.soldStock);
+  const category = mockDb.categories.find((c) => c.id === data.categoryId);
+  if (!category) throw new Error("Category not found");
+  const subCategory = mockDb.subCategories.find(
+    (s) => s.id === data.subCategoryId && s.categoryId === data.categoryId,
+  );
+  if (!subCategory) throw new Error("Sub category not found for this category");
+
   const id = `m${Date.now().toString(36)}`;
+  const stock = Math.max(0, data.actualStock);
 
   const material: Material = {
     id,
-    sku: nextSku(data.category),
+    sku: nextSku(category.name),
     name: data.name.trim(),
-    brand: data.brand,
-    category: data.category,
+    brand: data.brand.trim(),
+    category: category.name,
+    categoryId: category.id,
+    subCategoryId: subCategory.id,
+    subCategory: subCategory.name,
     purchasePrice: data.purchasePrice,
     sellingPrice: data.sellingPrice,
-    openingStock: data.actualStock,
-    recordedSoldStock: data.soldStock,
-    stock: remaining,
-    minStock: Math.max(1, Math.round(data.actualStock * 0.15)),
+    openingStock: stock,
+    recordedSoldStock: 0,
+    stock,
+    minStock: Math.max(0, data.lowStockThreshold),
     unit: UNIT_MAP[data.unit] ?? data.unit.toLowerCase(),
     status: "Active",
-    imageEmoji: CATEGORY_EMOJI[data.category] ?? "📦",
+    imageEmoji: CATEGORY_EMOJI[category.name] ?? "📦",
     gstPercent: data.gstPercent,
     supplier: data.supplier?.trim() || "—",
     supplierPhone: data.supplierPhone?.trim() || "",
@@ -174,6 +187,6 @@ export function getMaterialById(id: string) {
   return mockDb.materials.find((m) => m.id === id) ?? null;
 }
 
-export function previewNextSku(category: Material["category"]) {
-  return nextSku(category);
+export function previewNextSku(categoryName: string) {
+  return nextSku(categoryName);
 }

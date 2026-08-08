@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   Calendar,
@@ -35,13 +37,28 @@ import { ModuleHeader } from "@/components/layout/module-header";
 import { SummaryCard } from "@/components/cards/summary-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PrintActions } from "@/components/print/print-actions";
 import { InvoiceDetailDrawer } from "@/components/modules/invoice-detail-drawer";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { formatCompact, formatINR } from "@/lib/mock-db/utils";
 import {
+  getCustomerDetail,
   getInvoiceDetail,
-  type getCustomerDetail,
 } from "@/services/modules.service";
+import { recordCustomerPayment } from "@/lib/mock-api/sales";
+import {
+  COLLECTION_PAYMENT_MODES,
+  type CustomerPaymentInput,
+} from "@/lib/validations/customer-payment";
 import type { PrintDocumentOptions } from "@/lib/print/types";
 import { cn } from "@/lib/helpers";
 
@@ -49,7 +66,9 @@ type Detail = NonNullable<ReturnType<typeof getCustomerDetail>>;
 type Purchase = Detail["purchases"][number];
 
 type Props = {
-  data: Detail;
+  customerId: string;
+  /** Prefix for portal links, e.g. `/super-admin` */
+  basePath?: string;
 };
 
 type TabId = "purchases" | "ledger" | "payments" | "analytics";
@@ -70,6 +89,19 @@ function fmtDate(iso: string) {
   });
 }
 
+function fmtDateTime(iso: string) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+}
+
 function getInitials(name: string) {
   return name
     .split(" ")
@@ -79,12 +111,80 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
-export function CustomerDetailModule({ data }: Props) {
-  const { customer, purchases, ledger, payments, cards, charts } = data;
+export function CustomerDetailModule({ customerId, basePath = "" }: Props) {
+  const searchParams = useSearchParams();
+  const customersHref = basePath ? `${basePath}/customers` : "/customers";
+  const homeHref = basePath ? `${basePath}/dashboard` : "/dashboard";
+
+  const [detail, setDetail] = useState(() => getCustomerDetail(customerId));
   const [activeTab, setActiveTab] = useState<TabId>("purchases");
   const [invoiceSaleId, setInvoiceSaleId] = useState<string | null>(null);
+  const [payOpen, setPayOpen] = useState(false);
+  const [payAmount, setPayAmount] = useState(0);
+  const [payMode, setPayMode] =
+    useState<(typeof COLLECTION_PAYMENT_MODES)[number]>("Cash");
+  const [payRemarks, setPayRemarks] = useState("");
+  const [saving, setSaving] = useState(false);
 
+  function refresh() {
+    setDetail(getCustomerDetail(customerId));
+  }
+
+  useEffect(() => {
+    refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerId]);
+
+  useEffect(() => {
+    if (
+      searchParams.get("pay") === "1" &&
+      (getCustomerDetail(customerId)?.cards.pendingAmount ?? 0) > 0
+    ) {
+      openPayDialog();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, customerId]);
+
+  const customer = detail?.customer;
+  const purchases = detail?.purchases ?? [];
+  const ledger = detail?.ledger ?? [];
+  const payments = detail?.payments ?? [];
+  const cards = detail?.cards;
+  const charts = detail?.charts;
   const invoice = invoiceSaleId ? getInvoiceDetail(invoiceSaleId) : null;
+
+  function openPayDialog() {
+    const pending = getCustomerDetail(customerId)?.cards.pendingAmount ?? 0;
+    setPayAmount(Number(pending.toFixed(2)));
+    setPayMode("Cash");
+    setPayRemarks("");
+    setPayOpen(true);
+  }
+
+  async function submitPayment() {
+    setSaving(true);
+    try {
+      const payload: CustomerPaymentInput = {
+        customerId,
+        amount: payAmount,
+        paymentMode: payMode,
+        remarks: payRemarks,
+      };
+      const result = recordCustomerPayment(payload);
+      toast.success(
+        `Received ${formatINR(result.amount)}. Outstanding now ${formatINR(result.remainingOutstanding)}.`,
+      );
+      setPayOpen(false);
+      refresh();
+      setActiveTab("payments");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not record payment",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const purchasePrintRows = useMemo(
     () =>
@@ -112,7 +212,7 @@ export function CustomerDetailModule({ data }: Props) {
   const ledgerPrintRows = useMemo(
     () =>
       ledger.map((l) => ({
-        date: fmtDate(l.date),
+        date: fmtDateTime(l.date),
         description: l.description,
         debit: l.debit ? formatINR(l.debit) : "—",
         credit: l.credit ? formatINR(l.credit) : "—",
@@ -126,7 +226,7 @@ export function CustomerDetailModule({ data }: Props) {
   const paymentPrintRows = useMemo(
     () =>
       payments.map((p) => ({
-        date: fmtDate(p.paymentDate),
+        date: fmtDateTime(p.paymentDate),
         amount: formatINR(p.amount),
         mode: p.mode,
         txn: p.transactionId,
@@ -135,6 +235,14 @@ export function CustomerDetailModule({ data }: Props) {
       })),
     [payments],
   );
+
+  if (!detail || !customer || !cards || !charts) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
+        Customer not found.
+      </div>
+    );
+  }
 
   const summaryPrint: PrintDocumentOptions = {
     title: "Customer Summary",
@@ -207,7 +315,7 @@ export function CustomerDetailModule({ data }: Props) {
     sections: [
       {
         columns: [
-          { key: "date", header: "Date" },
+          { key: "date", header: "Date & Time" },
           { key: "description", header: "Description" },
           { key: "debit", header: "Debit", align: "right" },
           { key: "credit", header: "Credit", align: "right" },
@@ -226,7 +334,7 @@ export function CustomerDetailModule({ data }: Props) {
     sections: [
       {
         columns: [
-          { key: "date", header: "Payment Date" },
+          { key: "date", header: "Payment Date & Time" },
           { key: "amount", header: "Amount", align: "right" },
           { key: "mode", header: "Mode" },
           { key: "txn", header: "Transaction ID" },
@@ -239,23 +347,31 @@ export function CustomerDetailModule({ data }: Props) {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="module-page">
       <ModuleHeader
         title={customer.name}
         description="Customer profile, purchase history from Sales, ledger, and payments — single source of truth."
         breadcrumbs={[
-          { label: "Dashboard", href: "/dashboard" },
-          { label: "Customers", href: "/customers" },
+          { label: "Dashboard", href: homeHref },
+          { label: "Customers", href: customersHref },
           { label: customer.name },
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/customers">
+            <Link href={customersHref}>
               <Button variant="outline" size="sm">
                 <ArrowLeft className="h-4 w-4" />
                 Back
               </Button>
             </Link>
+            <Button
+              size="sm"
+              disabled={cards.pendingAmount <= 0}
+              onClick={openPayDialog}
+            >
+              <Wallet className="h-4 w-4" />
+              Record payment
+            </Button>
             <PrintActions
               document={summaryPrint}
               excel={{
@@ -278,7 +394,7 @@ export function CustomerDetailModule({ data }: Props) {
       <motion.section
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="mb-6 rounded-xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]"
+        className="mb-6 card-3d card-3d-static p-5"
       >
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
           <div
@@ -336,7 +452,7 @@ export function CustomerDetailModule({ data }: Props) {
       </motion.section>
 
       {/* Summary cards */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <SummaryCard
           label="Total Purchases"
           value={formatINR(cards.totalPurchases)}
@@ -420,6 +536,81 @@ export function CustomerDetailModule({ data }: Props) {
         invoice={invoice}
         onClose={() => setInvoiceSaleId(null)}
       />
+
+      <Dialog open={payOpen} onOpenChange={setPayOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Record payment</DialogTitle>
+            <DialogDescription>
+              Collect against {customer.name}&apos;s outstanding balance. Applied
+              oldest invoices first.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <div className="rounded-xl border border-border bg-muted/30 px-3 py-2">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Outstanding</span>
+                <span className="font-semibold text-warning">
+                  {formatINR(cards.pendingAmount)}
+                </span>
+              </div>
+            </div>
+            <div>
+              <Label className="mb-1.5">Amount</Label>
+              <Input
+                type="number"
+                min={0.01}
+                step="0.01"
+                max={cards.pendingAmount}
+                value={payAmount}
+                onChange={(e) =>
+                  setPayAmount(Math.max(0, Number(e.target.value) || 0))
+                }
+              />
+            </div>
+            <div>
+              <Label className="mb-1.5">Payment mode</Label>
+              <select
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                value={payMode}
+                onChange={(e) =>
+                  setPayMode(
+                    e.target.value as (typeof COLLECTION_PAYMENT_MODES)[number],
+                  )
+                }
+              >
+                {COLLECTION_PAYMENT_MODES.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {mode}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label className="mb-1.5">Remarks</Label>
+              <textarea
+                rows={2}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                value={payRemarks}
+                onChange={(e) => setPayRemarks(e.target.value)}
+                placeholder="Optional note"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              onClick={() => setPayOpen(false)}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
+            <Button onClick={submitPayment} disabled={saving || payAmount <= 0}>
+              {saving ? "Saving…" : "Collect payment"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -463,7 +654,7 @@ function PurchaseHistoryTable({
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-soft)]"
+      className="overflow-hidden card-3d card-3d-static"
     >
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1400px] text-left text-sm">
@@ -572,14 +763,14 @@ function LedgerTable({ rows }: { rows: Detail["ledger"] }) {
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-soft)]"
+      className="overflow-hidden card-3d card-3d-static"
     >
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-left text-sm">
           <thead className="sticky top-0 z-10 bg-muted/90 text-xs uppercase tracking-wide text-muted-foreground backdrop-blur">
             <tr>
               {[
-                "Date",
+                "Date & Time",
                 "Description",
                 "Debit",
                 "Credit",
@@ -594,27 +785,41 @@ function LedgerTable({ rows }: { rows: Detail["ledger"] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-t border-border hover:bg-muted/40">
-                <td className="whitespace-nowrap px-3 py-2.5">
-                  {fmtDate(row.date)}
-                </td>
-                <td className="px-3 py-2.5">{row.description}</td>
-                <td className="px-3 py-2.5">
-                  {row.debit ? formatINR(row.debit) : "—"}
-                </td>
-                <td className="px-3 py-2.5 text-success">
-                  {row.credit ? formatINR(row.credit) : "—"}
-                </td>
-                <td className="px-3 py-2.5 font-medium">
-                  {formatINR(row.balance)}
-                </td>
-                <td className="px-3 py-2.5">{row.paymentType ?? row.type}</td>
-                <td className="px-3 py-2.5 font-mono text-xs">
-                  {row.referenceNumber ?? "—"}
+            {rows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="px-3 py-10 text-center text-sm text-muted-foreground"
+                >
+                  No ledger transactions yet for this customer.
                 </td>
               </tr>
-            ))}
+            ) : (
+              rows.map((row) => (
+                <tr
+                  key={row.id}
+                  className="border-t border-border hover:bg-muted/40"
+                >
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    {fmtDateTime(row.date)}
+                  </td>
+                  <td className="px-3 py-2.5">{row.description}</td>
+                  <td className="px-3 py-2.5">
+                    {row.debit ? formatINR(row.debit) : "—"}
+                  </td>
+                  <td className="px-3 py-2.5 text-success">
+                    {row.credit ? formatINR(row.credit) : "—"}
+                  </td>
+                  <td className="px-3 py-2.5 font-medium">
+                    {formatINR(row.balance)}
+                  </td>
+                  <td className="px-3 py-2.5">{row.paymentType ?? row.type}</td>
+                  <td className="px-3 py-2.5 font-mono text-xs">
+                    {row.referenceNumber ?? "—"}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
@@ -627,14 +832,14 @@ function PaymentsTable({ rows }: { rows: Detail["payments"] }) {
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-soft)]"
+      className="overflow-hidden card-3d card-3d-static"
     >
       <div className="overflow-x-auto">
         <table className="w-full min-w-[800px] text-left text-sm">
           <thead className="sticky top-0 z-10 bg-muted/90 text-xs uppercase tracking-wide text-muted-foreground backdrop-blur">
             <tr>
               {[
-                "Payment Date",
+                "Payment Date & Time",
                 "Amount",
                 "Mode",
                 "Transaction ID",
@@ -648,24 +853,38 @@ function PaymentsTable({ rows }: { rows: Detail["payments"] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-t border-border hover:bg-muted/40">
-                <td className="whitespace-nowrap px-3 py-2.5">
-                  {fmtDate(row.paymentDate)}
-                </td>
-                <td className="px-3 py-2.5 font-medium text-success">
-                  {formatINR(row.amount)}
-                </td>
-                <td className="px-3 py-2.5">{row.mode}</td>
-                <td className="px-3 py-2.5 font-mono text-xs">
-                  {row.transactionId}
-                </td>
-                <td className="px-3 py-2.5">{row.collectedBy}</td>
-                <td className="px-3 py-2.5">
-                  <StatusBadge value={row.status} />
+            {rows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="px-3 py-10 text-center text-sm text-muted-foreground"
+                >
+                  No payments recorded yet.
                 </td>
               </tr>
-            ))}
+            ) : (
+              rows.map((row) => (
+                <tr
+                  key={row.id}
+                  className="border-t border-border hover:bg-muted/40"
+                >
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    {fmtDateTime(row.paymentDate)}
+                  </td>
+                  <td className="px-3 py-2.5 font-medium text-success">
+                    {formatINR(row.amount)}
+                  </td>
+                  <td className="px-3 py-2.5">{row.mode}</td>
+                  <td className="px-3 py-2.5 font-mono text-xs">
+                    {row.transactionId}
+                  </td>
+                  <td className="px-3 py-2.5">{row.collectedBy}</td>
+                  <td className="px-3 py-2.5">
+                    <StatusBadge value={row.status} />
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
@@ -771,7 +990,7 @@ function ChartCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ y: -4, transition: { duration: 0.25 } }}
-      className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-soft)]"
+      className="card-3d card-3d-static p-4"
     >
       <h3 className="mb-3 text-sm font-semibold tracking-tight">{title}</h3>
       <div className="h-64 w-full">{children}</div>

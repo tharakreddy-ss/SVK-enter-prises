@@ -1,7 +1,6 @@
 import { mockDb } from "@/lib/mock-db";
 import { daysAgo, isSameDay, startOfDay } from "@/lib/mock-db/utils";
 import type {
-  InventoryCategory,
   Material,
   MaterialInventoryRow,
   Sale,
@@ -27,11 +26,46 @@ export function saleProfit(s: Sale) {
   return saleAmount(s) - s.quantity * s.purchasePrice;
 }
 
-const INVENTORY_CATEGORIES: InventoryCategory[] = [
-  "Cement",
-  "Iron",
-  "Fertilizer",
-];
+export function getMaterialsModuleData() {
+  const catalogNames = mockDb.categories
+    .filter((c) => c.isActive)
+    .map((c) => c.name);
+  const fallbackNames = ["Cement", "Iron", "Fertilizer"];
+  const categoryNames =
+    catalogNames.length > 0
+      ? catalogNames
+      : fallbackNames;
+
+  const rows = mockDb.materials
+    .filter((m) => categoryNames.includes(m.category) || catalogNames.length === 0)
+    .map(toInventoryRow);
+
+  const byCategory = categoryNames.map((category) => {
+    const items = rows.filter((r) => r.category === category);
+    return {
+      category,
+      label: category === "Fertilizer" ? "Fertilizers" : category,
+      count: items.length,
+      items,
+      summary: getCategorySummary(items),
+    };
+  });
+
+  const active = rows.filter((m) => m.status === "Active");
+  const low = rows.filter((m) => m.stockStatus === "Low" || m.stockStatus === "Out");
+
+  return {
+    materials: rows,
+    categories: byCategory,
+    cards: {
+      total: rows.length,
+      active: active.length,
+      low: low.length,
+      stockValue: rows.reduce((s, r) => s + r.purchaseValue, 0),
+    },
+    customers: mockDb.customers,
+  };
+}
 
 function soldQtyFor(materialId: string) {
   const fromSales = mockDb.sales
@@ -83,38 +117,6 @@ export function getCategorySummary(rows: MaterialInventoryRow[]) {
     purchaseValue: rows.reduce((s, r) => s + r.purchaseValue, 0),
     sellingValue: rows.reduce((s, r) => s + r.sellingValue, 0),
     totalProfit: rows.reduce((s, r) => s + r.totalProfit, 0),
-  };
-}
-
-export function getMaterialsModuleData() {
-  const rows = mockDb.materials
-    .filter((m) => INVENTORY_CATEGORIES.includes(m.category as InventoryCategory))
-    .map(toInventoryRow);
-
-  const byCategory = INVENTORY_CATEGORIES.map((category) => {
-    const items = rows.filter((r) => r.category === category);
-    return {
-      category,
-      label: category === "Fertilizer" ? "Fertilizers" : category,
-      count: items.length,
-      items,
-      summary: getCategorySummary(items),
-    };
-  });
-
-  const active = rows.filter((m) => m.status === "Active");
-  const low = rows.filter((m) => m.stockStatus === "Low" || m.stockStatus === "Out");
-
-  return {
-    materials: rows,
-    categories: byCategory,
-    cards: {
-      total: rows.length,
-      active: active.length,
-      low: low.length,
-      stockValue: rows.reduce((s, r) => s + r.purchaseValue, 0),
-    },
-    customers: mockDb.customers,
   };
 }
 
@@ -428,6 +430,11 @@ export function getInvoiceDetail(saleId: string) {
   const gstTotal = lines.reduce((sum, l) => sum + l.gstAmount, 0);
   const discountTotal = lines.reduce((sum, l) => sum + l.discount, 0);
   const grandTotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
+  const invoiceSales = mockDb.sales.filter(
+    (s) => s.invoiceNumber === sale.invoiceNumber,
+  );
+  const paid = invoiceSales.reduce((sum, s) => sum + s.paid, 0);
+  const pending = invoiceSales.reduce((sum, s) => sum + s.pending, 0);
 
   return {
     invoiceNumber: sale.invoiceNumber,
@@ -443,8 +450,8 @@ export function getInvoiceDetail(saleId: string) {
       gstTotal,
       discountTotal,
       grandTotal,
-      paid: sale.paid,
-      pending: sale.pending,
+      paid,
+      pending,
     },
   };
 }
@@ -482,9 +489,15 @@ export function getLedgerModuleData(now = new Date()) {
     (sum, c) => sum + c.pendingAmount,
     0,
   );
-  const todaysCollection = mockDb.sales
-    .filter((s) => isSameDay(new Date(s.date), today))
-    .reduce((sum, s) => sum + s.paid, 0);
+  // Prefer ledger Payment credits so later collections count for "today"
+  const todaysCollection = mockDb.ledger
+    .filter(
+      (l) =>
+        l.type === "Payment" &&
+        l.credit > 0 &&
+        isSameDay(new Date(l.date), today),
+    )
+    .reduce((sum, l) => sum + l.credit, 0);
   const overdue = mockDb.customers
     .filter((c) => c.pendingAmount > 50_000)
     .reduce((sum, c) => sum + c.pendingAmount, 0);
@@ -495,8 +508,12 @@ export function getLedgerModuleData(now = new Date()) {
     pending: c.pendingAmount,
   }));
 
+  const ledger = [...mockDb.ledger].sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+  );
+
   return {
-    ledger: mockDb.ledger,
+    ledger,
     customers: mockDb.customers,
     cards: {
       receivable,
@@ -635,6 +652,115 @@ export function getUsersModuleData() {
         u.role === "ADMIN" || u.role === "SUPER_ADMIN",
       ).length,
       sales: mockDb.users.filter((u) => u.role === "SALES_EXECUTIVE").length,
+    },
+  };
+}
+
+export function getStaffModuleData() {
+  const staff = [...mockDb.staff].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const active = staff.filter((s) => s.status === "Active");
+  const monthlyPayroll = active
+    .filter((s) => s.workType === "Monthly")
+    .reduce(
+      (sum, s) => sum + Math.max(0, s.basicSalary + s.allowances - s.deductions),
+      0,
+    );
+  const weeklyWages = active
+    .filter((s) => s.workType === "Weekly")
+    .reduce(
+      (sum, s) => sum + Math.max(0, s.basicSalary + s.allowances - s.deductions),
+      0,
+    );
+
+  return {
+    staff,
+    cards: {
+      total: staff.length,
+      active: active.length,
+      onLeave: staff.filter((s) => s.status === "On Leave").length,
+      monthlyPayroll,
+      weeklyWages,
+    },
+  };
+}
+
+export function getSuppliersModuleData() {
+  const suppliers = mockDb.suppliers;
+  const active = suppliers.filter((s) => s.status === "Active");
+  const pendingOrders = mockDb.supplierOrders.filter(
+    (o) => o.status === "Ordered",
+  );
+  const receivedValue = mockDb.receivedStock.reduce(
+    (sum, r) => sum + r.totalAmount,
+    0,
+  );
+
+  const enrichedOrders = mockDb.supplierOrders.map((o) => {
+    const supplier = suppliers.find((s) => s.id === o.supplierId);
+    const material = mockDb.materials.find((m) => m.id === o.materialId);
+    return {
+      ...o,
+      supplierName: supplier?.name ?? "—",
+      materialName: material?.name ?? "—",
+      materialUnit: material?.unit ?? "",
+      materialCategory: material?.category ?? "—",
+    };
+  });
+
+  const enrichedReceived = mockDb.receivedStock.map((r) => {
+    const supplier = suppliers.find((s) => s.id === r.supplierId);
+    const material = mockDb.materials.find((m) => m.id === r.materialId);
+    const order = mockDb.supplierOrders.find((o) => o.id === r.orderId);
+    return {
+      ...r,
+      supplierName: supplier?.name ?? "—",
+      materialName: material?.name ?? "—",
+      materialUnit: material?.unit ?? "",
+      orderNumber: order?.orderNumber ?? "—",
+    };
+  });
+
+  const supplierRows = suppliers.map((s) => {
+    const linkedMaterials = mockDb.materials.filter(
+      (m) => m.supplier === s.name,
+    ).length;
+    const orderCount = mockDb.supplierOrders.filter(
+      (o) => o.supplierId === s.id,
+    ).length;
+    const totalOrdered = mockDb.supplierOrders
+      .filter((o) => o.supplierId === s.id)
+      .reduce((sum, o) => sum + o.totalAmount, 0);
+    return {
+      ...s,
+      materialsCount: linkedMaterials,
+      orderCount,
+      totalOrdered,
+    };
+  });
+
+  return {
+    suppliers: supplierRows,
+    orders: enrichedOrders,
+    received: enrichedReceived,
+    materials: mockDb.materials
+      .filter((m) => m.status === "Active")
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        brand: m.brand,
+        category: m.category,
+        unit: m.unit,
+        purchasePrice: m.purchasePrice,
+        stock: m.stock,
+        supplier: m.supplier,
+      })),
+    cards: {
+      total: suppliers.length,
+      active: active.length,
+      pendingOrders: pendingOrders.length,
+      receivedValue,
     },
   };
 }

@@ -186,21 +186,70 @@ export function buildPrintHtml(options: PrintDocumentOptions): string {
 </html>`;
 }
 
-export function openPrintWindow(html: string) {
-  const win = window.open("", "_blank", "noopener,noreferrer,width=980,height=720");
-  if (!win) {
-    throw new Error("Popup blocked. Allow popups to print.");
+export function openPrintWindow(html: string): boolean {
+  // Do not pass `noopener` in window features — it makes window.open() return null
+  // in Chromium, which was incorrectly treated as a popup block.
+  const win = window.open("", "_blank", "width=980,height=720");
+  if (win) {
+    try {
+      win.opener = null;
+    } catch {
+      /* ignore */
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => {
+      try {
+        win.print();
+      } catch {
+        /* ignore */
+      }
+    }, 250);
+    return true;
   }
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  // Wait for layout/fonts before print
-  setTimeout(() => {
-    win.print();
-  }, 250);
+
+  // Fallback when a real popup block happens: print via a hidden iframe
+  return printViaIframe(html);
 }
 
-export function printDocument(options: PrintDocumentOptions) {
-  openPrintWindow(buildPrintHtml(options));
+function printViaIframe(html: string): boolean {
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("title", "Print document");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.style.opacity = "0";
+  iframe.style.pointerEvents = "none";
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
+  if (!doc) {
+    iframe.remove();
+    return false;
+  }
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  setTimeout(() => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } finally {
+      setTimeout(() => iframe.remove(), 1000);
+    }
+  }, 250);
+
+  return true;
+}
+
+/** Returns true when print UI was opened successfully */
+export function printDocument(options: PrintDocumentOptions): boolean {
+  return openPrintWindow(buildPrintHtml(options));
 }
