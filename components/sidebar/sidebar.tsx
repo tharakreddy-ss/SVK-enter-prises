@@ -13,6 +13,8 @@ import {
   ClipboardPlus,
   IdCard,
   Landmark,
+  Inbox,
+  PackageCheck,
 } from "lucide-react";
 import { AppSidebar, type SidebarNavItem } from "@/components/sidebar/app-sidebar";
 
@@ -34,6 +36,8 @@ const ADMIN_NAV: SidebarNavItem[] = [
     ],
   },
   { href: "/customers", label: "Customers", icon: Users },
+  { href: "/web-orders", label: "Website Orders", icon: PackageCheck },
+  { href: "/enquiries", label: "Web Enquiries", icon: Inbox },
   { href: "/staff", label: "Staff", icon: IdCard },
   { href: "/suppliers", label: "Suppliers", icon: Truck },
   { href: "/sales", label: "Sales", icon: ShoppingCart },
@@ -86,6 +90,8 @@ const SUPER_ADMIN_NAV: SidebarNavItem[] = [
     ],
   },
   { href: "/super-admin/customers", label: "Customers", icon: Users },
+  { href: "/super-admin/web-orders", label: "Website Orders", icon: PackageCheck },
+  { href: "/super-admin/enquiries", label: "Web Enquiries", icon: Inbox },
   { href: "/super-admin/staff", label: "Staff", icon: IdCard },
   { href: "/super-admin/suppliers", label: "Suppliers", icon: Truck },
   { href: "/super-admin/sales", label: "Sales", icon: ShoppingCart },

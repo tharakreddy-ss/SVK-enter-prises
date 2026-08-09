@@ -83,6 +83,69 @@ export interface Material {
   imageSize?: number;
 }
 
+/** Public website quote / contact enquiries (mock-backed) */
+export type WebEnquiryStatus = "New" | "Contacted" | "Quoted" | "Closed";
+
+export interface WebEnquiryLine {
+  materialId: string;
+  materialName: string;
+  sku: string;
+  unit: string;
+  quantity: number;
+}
+
+export interface WebEnquiry {
+  id: string;
+  reference: string;
+  name: string;
+  phone: string;
+  email?: string;
+  village?: string;
+  message: string;
+  lines: WebEnquiryLine[];
+  status: WebEnquiryStatus;
+  source: "contact" | "quote" | "product";
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Customer website material orders — mapped into Admin / Super Admin portals */
+export type WebOrderStatus =
+  | "New"
+  | "Confirmed"
+  | "Preparing"
+  | "Ready"
+  | "Dispatched"
+  | "Completed"
+  | "Cancelled";
+
+export interface WebOrderLine {
+  materialId: string;
+  materialName: string;
+  sku: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface WebOrder {
+  id: string;
+  reference: string;
+  customerId: string;
+  customerName: string;
+  phone: string;
+  village?: string;
+  address?: string;
+  notes: string;
+  lines: WebOrderLine[];
+  status: WebOrderStatus;
+  estimateTotal: number;
+  createdAt: string;
+  updatedAt: string;
+  /** Links staff portal fulfillment */
+  portalHref?: string;
+}
+
 export type InventoryCategory = string;
 
 export interface MaterialInventoryRow extends Material {

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { loginSchema } from "@/lib/validations/auth";
 import type { Role } from "@/lib/permissions";
 import { authConfig } from "@/lib/auth/auth.config";
+import { ensureDemoAccounts } from "@/lib/auth/ensure-demo-accounts";
 
 /**
  * Full Auth.js instance for Node.js runtimes (Route Handlers, Server Components,
@@ -24,24 +25,37 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
-        const user = await prisma.user.findUnique({
-          where: { email: parsed.data.email.toLowerCase() },
-        });
-        if (!user) return null;
-        if (!user.isActive) return null;
+        const email = parsed.data.email.toLowerCase();
 
-        const valid = await bcrypt.compare(
-          parsed.data.password,
-          user.passwordHash,
-        );
-        if (!valid) return null;
+        try {
+          // Self-heal empty production DBs (seed often skipped or different URI)
+          await ensureDemoAccounts();
 
-        return {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role as Role,
-        };
+          const user = await prisma.user.findUnique({ where: { email } });
+          if (!user) return null;
+          if (!user.isActive) return null;
+
+          const valid = await bcrypt.compare(
+            parsed.data.password,
+            user.passwordHash,
+          );
+          if (!valid) return null;
+
+          return {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role as Role,
+          };
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : "Unknown database error";
+          console.error(
+            "[auth] authorize failed — check DATABASE_URL / Atlas Network Access:",
+            message,
+          );
+          throw new Error(`DATABASE_UNREACHABLE: ${message}`);
+        }
       },
     }),
   ],
