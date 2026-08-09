@@ -3,9 +3,14 @@ import { resolve } from "path";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-// Prefer .env.local (local + same Atlas URI used on Vercel) then .env
+// Prefer process.env (Vercel). Load local files when present.
 config({ path: resolve(process.cwd(), ".env.local") });
 config({ path: resolve(process.cwd(), ".env") });
+
+if (!process.env.DATABASE_URL) {
+  console.error("DATABASE_URL is not set — cannot seed");
+  process.exit(1);
+}
 
 const prisma = new PrismaClient();
 
