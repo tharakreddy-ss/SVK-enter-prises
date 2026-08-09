@@ -11,6 +11,7 @@ enum Role {
   SUPER_ADMIN
   ADMIN
   STAFF
+  CUSTOMER
 }
 
 model User {

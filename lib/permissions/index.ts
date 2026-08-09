@@ -1,4 +1,4 @@
-export type Role = "SUPER_ADMIN" | "ADMIN" | "STAFF";
+export type Role = "SUPER_ADMIN" | "ADMIN" | "STAFF" | "CUSTOMER";
 
 export function isSuperAdmin(role: Role) {
   return role === "SUPER_ADMIN";
@@ -6,6 +6,10 @@ export function isSuperAdmin(role: Role) {
 
 export function isAdminOrAbove(role: Role) {
   return role === "SUPER_ADMIN" || role === "ADMIN";
+}
+
+export function isCustomer(role: Role) {
+  return role === "CUSTOMER";
 }
 
 export function canManageUsers(role: Role) {
@@ -30,5 +34,7 @@ export function canAccessSuperAdminPortal(role: Role) {
 }
 
 export function homePathForRole(role: Role) {
-  return role === "SUPER_ADMIN" ? "/super-admin/dashboard" : "/dashboard";
+  if (role === "SUPER_ADMIN") return "/super-admin/dashboard";
+  if (role === "CUSTOMER") return "/store";
+  return "/dashboard";
 }

@@ -1,21 +1,28 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import NextAuth from "next-auth";
+import { authConfig } from "@/lib/auth/auth.config";
 import {
   canAccessSuperAdminPortal,
   homePathForRole,
   type Role,
 } from "@/lib/permissions";
 
+/**
+ * Edge middleware — uses authConfig only (no Prisma / bcrypt).
+ * Full credentials provider lives in lib/auth/index.ts (Node runtime).
+ */
+const { auth } = NextAuth(authConfig);
+
 const PUBLIC_PREFIXES = [
   "/store",
-  "/products", // legacy redirect target still public
+  "/orders",
+  "/account",
+  "/directions",
+  "/products",
   "/order",
   "/quote",
   "/rates",
-  "/orders",
   "/profile",
-  "/directions",
-  "/account",
   "/track",
   "/faq",
   "/about",
@@ -30,6 +37,18 @@ function isPublicPath(path: string) {
   );
 }
 
+const REDIRECTS: Record<string, string> = {
+  "/products": "/store",
+  "/order": "/store",
+  "/quote": "/store",
+  "/rates": "/store",
+  "/profile": "/account",
+  "/track": "/orders",
+  "/faq": "/",
+  "/about": "/",
+  "/contact": "/directions",
+};
+
 export default auth((req) => {
   const isLoggedIn = !!req.auth;
   const path = req.nextUrl.pathname;
@@ -38,19 +57,15 @@ export default auth((req) => {
   const isSuperAdminRoute = path.startsWith("/super-admin");
   const role = req.auth?.user?.role as Role | undefined;
 
-  // Legacy customer URL redirects
-  if (path === "/products" || path.startsWith("/products/")) {
-    const dest = path.replace(/^\/products/, "/store");
+  if (path.startsWith("/products/")) {
+    return NextResponse.redirect(
+      new URL(path.replace(/^\/products/, "/store"), req.nextUrl.origin),
+    );
+  }
+
+  const dest = REDIRECTS[path];
+  if (dest) {
     return NextResponse.redirect(new URL(dest, req.nextUrl.origin));
-  }
-  if (path === "/quote") {
-    const add = req.nextUrl.searchParams.get("add");
-    const url = new URL("/order", req.nextUrl.origin);
-    if (add) url.searchParams.set("add", add);
-    return NextResponse.redirect(url);
-  }
-  if (path === "/rates") {
-    return NextResponse.redirect(new URL("/store", req.nextUrl.origin));
   }
 
   if (!isLoggedIn && !isPublic) {
@@ -62,6 +77,31 @@ export default auth((req) => {
   if (isLoggedIn && isLogin) {
     const home = role ? homePathForRole(role) : "/dashboard";
     return NextResponse.redirect(new URL(home, req.nextUrl.origin));
+  }
+
+  // Customers only use the public store portal — never ERP shells
+  if (isLoggedIn && role === "CUSTOMER") {
+    const isStaffArea =
+      path.startsWith("/dashboard") ||
+      path.startsWith("/super-admin") ||
+      path.startsWith("/materials") ||
+      path.startsWith("/customers") ||
+      path.startsWith("/sales") ||
+      path.startsWith("/ledger") ||
+      path.startsWith("/finance") ||
+      path.startsWith("/reports") ||
+      path.startsWith("/settings") ||
+      path.startsWith("/staff") ||
+      path.startsWith("/suppliers") ||
+      path.startsWith("/place-order") ||
+      path.startsWith("/enquiries") ||
+      path.startsWith("/web-orders") ||
+      path.startsWith("/users") ||
+      path.startsWith("/pricing") ||
+      path.startsWith("/portal");
+    if (isStaffArea) {
+      return NextResponse.redirect(new URL("/store", req.nextUrl.origin));
+    }
   }
 
   if (isLoggedIn && isSuperAdminRoute) {

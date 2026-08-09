@@ -47,6 +47,24 @@ async function main() {
     },
   });
 
+  const customerHash = await bcrypt.hash("customer123", 10);
+  await prisma.user.upsert({
+    where: { email: "customer@svk.local" },
+    update: {
+      name: "SVK Customer",
+      role: "CUSTOMER",
+      isActive: true,
+      passwordHash: customerHash,
+    },
+    create: {
+      name: "SVK Customer",
+      email: "customer@svk.local",
+      passwordHash: customerHash,
+      role: "CUSTOMER",
+      isActive: true,
+    },
+  });
+
   const materials = [
     {
       sku: "MS-ROD-12",
@@ -87,6 +105,7 @@ async function main() {
   console.log(`  Users in DB: ${users}`);
   console.log("  superadmin@svk.local / superadmin123 (SUPER_ADMIN)");
   console.log("  admin@svk.local / admin123 (ADMIN)");
+  console.log("  customer@svk.local / customer123 (CUSTOMER)");
   console.log("  + sample materials");
 }
 
