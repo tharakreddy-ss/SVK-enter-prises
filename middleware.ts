@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import NextAuth from "next-auth";
+import { authConfig } from "@/lib/auth/auth.config";
 import {
   canAccessSuperAdminPortal,
   homePathForRole,
   type Role,
 } from "@/lib/permissions";
+
+/**
+ * Edge Middleware uses the edge-safe auth config only (JWT cookie decode).
+ * Do not import `@/lib/auth` here — that module pulls Prisma into the Edge bundle.
+ */
+const { auth } = NextAuth(authConfig);
 
 export default auth((req) => {
   const isLoggedIn = !!req.auth;
