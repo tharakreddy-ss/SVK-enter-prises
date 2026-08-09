@@ -1,5 +1,6 @@
 import { LoginForm } from "@/components/forms/login-form";
-import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { APP_NAME, APP_TAGLINE, COMPANY } from "@/lib/constants";
+import Link from "next/link";
 
 export default function LoginPage() {
   return (
@@ -13,7 +14,10 @@ export default function LoginPage() {
       />
       <div className="relative w-full max-w-md rounded-xl border border-slate-800 bg-slate-900/90 p-8 shadow-2xl backdrop-blur">
         <div className="mb-8">
-          <h1 className="text-3xl font-semibold tracking-tight text-white">
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-teal-400/90">
+            {COMPANY.legalName}
+          </p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white">
             {APP_NAME}
           </h1>
           <p className="mt-2 text-sm text-slate-400">{APP_TAGLINE}</p>
@@ -23,6 +27,11 @@ export default function LoginPage() {
           Super admin: superadmin@svk.local / superadmin123
           <br />
           Admin: admin@svk.local / admin123
+        </p>
+        <p className="mt-4 text-center text-sm">
+          <Link href="/" className="text-teal-400 hover:text-teal-300">
+            ← Back to website
+          </Link>
         </p>
       </div>
     </div>

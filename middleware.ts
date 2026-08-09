@@ -6,14 +6,54 @@ import {
   type Role,
 } from "@/lib/permissions";
 
+const PUBLIC_PREFIXES = [
+  "/store",
+  "/products", // legacy redirect target still public
+  "/order",
+  "/quote",
+  "/rates",
+  "/orders",
+  "/profile",
+  "/directions",
+  "/account",
+  "/track",
+  "/faq",
+  "/about",
+  "/contact",
+];
+
+function isPublicPath(path: string) {
+  if (path === "/") return true;
+  if (path.startsWith("/login")) return true;
+  return PUBLIC_PREFIXES.some(
+    (p) => path === p || path.startsWith(`${p}/`),
+  );
+}
+
 export default auth((req) => {
   const isLoggedIn = !!req.auth;
   const path = req.nextUrl.pathname;
   const isLogin = path.startsWith("/login");
+  const isPublic = isPublicPath(path);
   const isSuperAdminRoute = path.startsWith("/super-admin");
   const role = req.auth?.user?.role as Role | undefined;
 
-  if (!isLoggedIn && !isLogin) {
+  // Legacy customer URL redirects
+  if (path === "/products" || path.startsWith("/products/")) {
+    const dest = path.replace(/^\/products/, "/store");
+    return NextResponse.redirect(new URL(dest, req.nextUrl.origin));
+  }
+  if (path === "/quote") {
+    const add = req.nextUrl.searchParams.get("add");
+    const url = new URL("/order", req.nextUrl.origin);
+    if (add) url.searchParams.set("add", add);
+    return NextResponse.redirect(url);
+  }
+  if (path === "/rates") {
+    return NextResponse.redirect(new URL("/store", req.nextUrl.origin));
+  }
+
+  if (!isLoggedIn && !isPublic) {
     const url = new URL("/login", req.nextUrl.origin);
     url.searchParams.set("callbackUrl", path);
     return NextResponse.redirect(url);

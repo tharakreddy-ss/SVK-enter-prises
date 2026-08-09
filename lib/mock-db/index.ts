@@ -7,6 +7,8 @@ import type {
   ReceivedStock,
   Sale,
   SupplierOrder,
+  WebEnquiry,
+  WebOrder,
 } from "@/types/dashboard";
 import {
   customers as baseCustomers,
@@ -420,4 +422,6 @@ export const mockDb = {
   suppliers: [...suppliers],
   supplierOrders,
   receivedStock,
+  enquiries: [] as WebEnquiry[],
+  webOrders: [] as WebOrder[],
 };
