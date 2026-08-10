@@ -33,7 +33,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
           userName={session.user.name}
           roleLabel="Administrator"
           settingsHref="/settings"
-          profileHref="/profile"
+          profileHref="/settings"
           signOutAction={signOutAction}
         />
       }
