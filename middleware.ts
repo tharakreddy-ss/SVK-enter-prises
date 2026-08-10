@@ -42,7 +42,6 @@ const REDIRECTS: Record<string, string> = {
   "/order": "/store",
   "/quote": "/store",
   "/rates": "/store",
-  "/profile": "/account",
   "/track": "/orders",
   "/faq": "/",
   "/about": "/",
