@@ -11,6 +11,7 @@ import {
 } from "@/lib/mock-api/enquiries";
 import { enquirySubmitSchema } from "@/lib/validations/enquiry";
 import type { WebEnquiryStatus } from "@/types/dashboard";
+import { withMockDbRead, withMockDbWrite } from "@/lib/mock-db/persist";
 
 export type EnquiryActionState = {
   error?: string;
@@ -47,7 +48,10 @@ export async function submitEnquiryAction(
       source: formData.get("source") || "contact",
       lines: parseLines(formData),
     });
-    const enquiry = createEnquiry(parsed);
+    const enquiry = await withMockDbWrite(
+      ["enquiries", "notifications"],
+      () => createEnquiry(parsed),
+    );
     revalidatePath("/enquiries");
     revalidatePath("/super-admin/enquiries");
     return { success: true, reference: enquiry.reference };
@@ -65,11 +69,11 @@ export async function lookupEnquiryAction(input: {
   const phone = input.phone?.trim();
 
   if (reference) {
-    const row = getEnquiryByReference(reference);
+    const row = await withMockDbRead(() => getEnquiryByReference(reference));
     return row ? [row] : [];
   }
   if (phone && phone.replace(/\D/g, "").length >= 10) {
-    return findEnquiriesByPhone(phone);
+    return withMockDbRead(() => findEnquiriesByPhone(phone));
   }
   return [];
 }
@@ -77,7 +81,7 @@ export async function lookupEnquiryAction(input: {
 export async function listEnquiriesAction() {
   const session = await auth();
   if (!session?.user) throw new Error("Unauthorized");
-  return listEnquiries();
+  return withMockDbRead(() => listEnquiries());
 }
 
 export async function updateEnquiryStatusAction(
@@ -86,7 +90,9 @@ export async function updateEnquiryStatusAction(
 ) {
   const session = await auth();
   if (!session?.user) throw new Error("Unauthorized");
-  const row = updateEnquiryStatus(id, status);
+  const row = await withMockDbWrite(["enquiries"], () =>
+    updateEnquiryStatus(id, status),
+  );
   revalidatePath("/enquiries");
   revalidatePath("/super-admin/enquiries");
   return row;
