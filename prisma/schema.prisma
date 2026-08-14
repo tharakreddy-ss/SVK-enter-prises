@@ -60,3 +60,11 @@ model LedgerEntry {
   entryDate   DateTime @default(now())
   createdAt   DateTime @default(now())
 }
+
+/** Persists the ERP in-memory store so Vercel serverless instances keep user data. */
+model RuntimeCollection {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String   @unique
+  items     Json
+  updatedAt DateTime @updatedAt
+}

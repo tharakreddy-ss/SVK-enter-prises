@@ -19,6 +19,7 @@ import {
   webOrderSubmitSchema,
 } from "@/lib/mock-api/web-orders";
 import type { WebOrderStatus } from "@/types/dashboard";
+import { hydrateMockDbFromMongo, withMockDbRead, withMockDbWrite } from "@/lib/mock-db/persist";
 
 export type CustomerActionState = {
   error?: string;
@@ -32,6 +33,7 @@ export async function customerSignInAction(
 ): Promise<CustomerActionState> {
   const phone = String(formData.get("phone") ?? "").trim();
   const pin = String(formData.get("pin") ?? "").trim();
+  await hydrateMockDbFromMongo();
   const customer = findCustomerByPhone(phone);
   if (!customer || customer.status !== "Active") {
     return { error: "No active customer found for this phone." };
@@ -64,18 +66,20 @@ export async function updateCustomerProfileAction(
 
   if (name.length < 2) return { error: "Name is required." };
 
-  mockDb.customers = mockDb.customers.map((c) =>
-    c.id === session.id
-      ? {
-          ...c,
-          name,
-          village: village || c.village,
-          address: address || c.address,
-          email: email || c.email,
-          gst: gst || c.gst,
-        }
-      : c,
-  );
+  await withMockDbWrite(["customers"], () => {
+    mockDb.customers = mockDb.customers.map((c) =>
+      c.id === session.id
+        ? {
+            ...c,
+            name,
+            village: village || c.village,
+            address: address || c.address,
+            email: email || c.email,
+            gst: gst || c.gst,
+          }
+        : c,
+    );
+  });
 
   revalidatePath("/profile");
   revalidatePath("/orders");
@@ -112,7 +116,10 @@ export async function submitWebOrderAction(
       notes: formData.get("notes") || "",
       lines: parseLines(formData),
     });
-    const order = createWebOrder(parsed);
+    const order = await withMockDbWrite(
+      ["webOrders", "notifications"],
+      () => createWebOrder(parsed),
+    );
     revalidatePath("/orders");
     revalidatePath("/web-orders");
     revalidatePath("/super-admin/web-orders");
@@ -127,19 +134,19 @@ export async function submitWebOrderAction(
 export async function getMyOrdersAction() {
   const session = await getCustomerSession();
   if (!session) return [];
-  return listWebOrdersForCustomer(session.id);
+  return withMockDbRead(() => listWebOrdersForCustomer(session.id));
 }
 
 export async function getMyHistoryAction() {
   const session = await getCustomerSession();
   if (!session) return [];
-  return getCustomerPurchaseHistory(session.id);
+  return withMockDbRead(() => getCustomerPurchaseHistory(session.id));
 }
 
 export async function listWebOrdersStaffAction() {
   const session = await auth();
   if (!session?.user) throw new Error("Unauthorized");
-  return listWebOrders();
+  return withMockDbRead(() => listWebOrders());
 }
 
 export async function updateWebOrderStatusAction(
@@ -148,7 +155,9 @@ export async function updateWebOrderStatusAction(
 ) {
   const session = await auth();
   if (!session?.user) throw new Error("Unauthorized");
-  const row = updateWebOrderStatus(id, status);
+  const row = await withMockDbWrite(["webOrders"], () =>
+    updateWebOrderStatus(id, status),
+  );
   revalidatePath("/web-orders");
   revalidatePath("/super-admin/web-orders");
   revalidatePath("/orders");

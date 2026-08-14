@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { mockDb } from "@/lib/mock-db";
+import { hydrateMockDbFromMongo } from "@/lib/mock-db/persist";
 
 /**
  * Customer pricing endpoint — selling rates only (no cost / purchase price).
  * Single source of truth = mockDb.materials (same as Materials / Pricing modules).
  */
 export async function GET() {
+  await hydrateMockDbFromMongo();
   const prices = mockDb.materials
     .filter((m) => m.status === "Active")
     .map((m) => ({

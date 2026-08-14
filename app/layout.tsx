@@ -4,6 +4,8 @@ import "./globals.css";
 import { COMPANY } from "@/lib/constants";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { AppToaster } from "@/components/providers/toaster";
+import { MockDbProvider } from "@/components/providers/mock-db-provider";
+import { hydrateMockDbFromMongo } from "@/lib/mock-db/persist";
 
 const dmSans = DM_Sans({
   variable: "--font-sans",
@@ -30,11 +32,12 @@ export const metadata: Metadata = {
   description: `${COMPANY.tagline} — trusted supply from ${COMPANY.address}.`,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  await hydrateMockDbFromMongo();
   return (
     <html
       lang="en"
@@ -43,8 +46,10 @@ export default function RootLayout({
     >
       <body className="min-h-full font-sans text-foreground">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
-          {children}
-          <AppToaster />
+          <MockDbProvider>
+            {children}
+            <AppToaster />
+          </MockDbProvider>
         </ThemeProvider>
       </body>
     </html>

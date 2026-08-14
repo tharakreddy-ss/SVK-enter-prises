@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { mockDb } from "@/lib/mock-db";
+import { hydrateMockDbFromMongo } from "@/lib/mock-db/persist";
 import type { Customer } from "@/types/dashboard";
 
 const COOKIE = "svk_customer_session";
@@ -53,6 +54,7 @@ export async function getCustomerSession(): Promise<Customer | null> {
   if (!raw) return null;
   const id = decode(raw);
   if (!id) return null;
+  await hydrateMockDbFromMongo();
   const customer = mockDb.customers.find((c) => c.id === id) ?? null;
   if (!customer || customer.status !== "Active") return null;
   return customer;

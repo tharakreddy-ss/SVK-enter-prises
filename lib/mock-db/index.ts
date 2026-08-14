@@ -407,7 +407,47 @@ const priceHistory = generatePriceHistory();
 const activities = generateActivities();
 const notifications = generateNotifications();
 
-export const mockDb = {
+export const MOCK_DB_KEYS = [
+  "customers",
+  "materials",
+  "categories",
+  "subCategories",
+  "sales",
+  "ledger",
+  "priceHistory",
+  "users",
+  "staff",
+  "activities",
+  "notifications",
+  "suppliers",
+  "supplierOrders",
+  "receivedStock",
+  "enquiries",
+  "webOrders",
+] as const;
+
+export type MockDbKey = (typeof MOCK_DB_KEYS)[number];
+
+type MockDbStore = {
+  customers: Customer[];
+  materials: ReturnType<typeof applyStockFromSales>;
+  categories: typeof catalogCategories;
+  subCategories: typeof catalogSubCategories;
+  sales: Sale[];
+  ledger: LedgerEntry[];
+  priceHistory: PriceUpdate[];
+  users: typeof users;
+  staff: typeof staff;
+  activities: Activity[];
+  notifications: NotificationItem[];
+  suppliers: typeof suppliers;
+  supplierOrders: SupplierOrder[];
+  receivedStock: ReceivedStock[];
+  enquiries: WebEnquiry[];
+  webOrders: WebOrder[];
+};
+
+const store: MockDbStore = {
   customers,
   materials,
   categories: [...catalogCategories],
@@ -425,3 +465,59 @@ export const mockDb = {
   enquiries: [] as WebEnquiry[],
   webOrders: [] as WebOrder[],
 };
+
+let silentApply = false;
+let persistHandler: ((keys: MockDbKey[]) => void) | null = null;
+const dirtyKeys = new Set<MockDbKey>();
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function setMockDbPersistHandler(
+  handler: ((keys: MockDbKey[]) => void) | null,
+) {
+  persistHandler = handler;
+}
+
+function queuePersist(key: MockDbKey) {
+  if (silentApply || !persistHandler) return;
+  dirtyKeys.add(key);
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    const keys = [...dirtyKeys];
+    dirtyKeys.clear();
+    persistHandler?.(keys);
+  }, 50);
+}
+
+export const mockDb: MockDbStore = new Proxy(store, {
+  set(target, prop, value) {
+    Reflect.set(target, prop, value);
+    if (typeof prop === "string" && MOCK_DB_KEYS.includes(prop as MockDbKey)) {
+      queuePersist(prop as MockDbKey);
+    }
+    return true;
+  },
+});
+
+export function applyMockDbPatch(
+  patch: Partial<Record<MockDbKey, unknown>>,
+  options?: { silent?: boolean },
+) {
+  silentApply = options?.silent ?? true;
+  try {
+    for (const key of MOCK_DB_KEYS) {
+      if (key in patch && patch[key] != null) {
+        Reflect.set(store, key, patch[key]);
+      }
+    }
+  } finally {
+    silentApply = false;
+  }
+}
+
+export function serializeMockDb(keys: MockDbKey[] = [...MOCK_DB_KEYS]) {
+  const payload: Partial<Record<MockDbKey, unknown>> = {};
+  for (const key of keys) {
+    payload[key] = store[key];
+  }
+  return payload;
+}
